@@ -3430,6 +3430,7 @@ function renderRankings(){
     return;
   }
   var dragLocked = !!_rankSortField || _rkFiltOn;  // sorted OR stat-filtered: the view isn't the saved order, so disable drag (NFL_RANK_STATFILTER_V1)
+  _rankDeltaRk = {}; manualIds.forEach(function(p, k){ _rankDeltaRk[p] = k + 1; });   // RANK_DELTA_NFL_V1: Matt's rank (saved order), not the row number of a sorted view
   var _badgeCol = _rankCol_notebadge();   // RANKINGS_WL_CLONE_NFL_V1: badge rides the player cell now, like the watch list
   tbody.innerHTML = ids.map(function(pid, i){
     var p = _playerDB[pid];
@@ -4325,7 +4326,7 @@ function _rankColsFor(pos){
   // Lifted to its own variable for that reason only -- same object, same position in `lead`.
   var adp = _rankCol_adp();
   adp.group = 'Sleeper';
-  var lead = [team, _rankCol_bye(), age, exp, type, note, adp, yr, yowned, cbs, fpts];   // PRIORITY_OFF_RANKINGS_V1 (2026-08-25, the Dude): priority is redundant on the rankings, so the column is out. _rankCol_priority() is left defined and every saved priority value still round-trips to the NAS -- putting it back is one word.   // BYE_WEEK_COL_V1 + ADP_COL_V1, watch-list order
+  var lead = [team, _rankCol_bye(), age, exp, _rankCol_delta(), type, note, adp, yr, yowned, cbs, fpts];   // PRIORITY_OFF_RANKINGS_V1 (2026-08-25, the Dude): priority is redundant on the rankings, so the column is out. _rankCol_priority() is left defined and every saved priority value still round-trips to the NAS -- putting it back is one word.   // BYE_WEEK_COL_V1 + ADP_COL_V1, watch-list order
   var stats;
   if(pos === 'DEF'){
     // DEF EXCEPTION (the Dude, 8/19): keep NFLVERSE_DEF_STATS_V1's block -- a DST row full of
@@ -4415,7 +4416,7 @@ function _rankRenderHead(cols){
 // WHY A KEY LOOKUP AND NOT A REGEX ON headClass: fpts carries headClass "col-stat col-stat-a col-fpts
 // col-zone-divider", and a naive /col-[a-z]+/ grabs "col-stat" -- it would silently hand FPts the 38px
 // stat width instead of its own. The key is unambiguous.
-var _RANK_COLCLASS = ['team','bye','age','exp','type','priority','note','adp',
+var _RANK_COLCLASS = ['team','bye','age','exp','delta','type','priority','note','adp',
                       'yrank','yowned','cbsowned','fpts','notebadge'];
 function _rankColGroup(fixedHtml, cols){
   var out = [];
@@ -4462,10 +4463,77 @@ function _rankGroupRow(cols, fixedCount){
 }
 
 // A SORTED VIEW of the manual order (copy — never mutates _rankings[pos]). Sort by the active stat column.
+// ── RANK_DELTA_NFL_V1 (2026-11-30, Matt's Claude, Matt's ask: "Need the +/- column since last rankings column on
+// the redraft rankings and dynasty rankings"; "It needs to be in the same spot as on the watch list") ──
+// A +/- column on every rankings tab, Redraft and Dynasty, right after Exp and before Type, the same spot as
+// football's watch list +/- (Team, Bye, Age, Exp, +/-, Type).
+//  * Matt's page: his on-screen order vs the NEWEST publish, so it previews the next publish and moves live
+//    while he drags (same contract as the basketball watch list's WL_DELTA_BACKEND_V1).
+//  * Fans: the newest publish vs the one before it.
+//  * Position tabs measure the move WITHIN that tab (Matt 11/30: "Move within that tab"); each tab is its
+//    own published list.
+//  * Not on the comparison list = 🆕 NEW, as football's watch list shows it. No earlier publish to compare with = dashes.
+// Baseline: GET /list/<id>/history?limit=2 (the Production files by mtime, oldest -> newest; the Publish
+// button writes a new file, so a publish adds a snapshot). Fetched once per tab, set and viewer per page
+// load; cleared after a successful Publish so Matt's preview starts again from the new publish.
+var _rankDeltaCache = {};
+var _rankDeltaRk = {};   // pid -> Matt's rank on the tab being painted (renderRankings fills it from _rkRankOf)
+function _rankDeltaKey(){
+  var ro = (typeof _isReadOnlyMode === 'function') && _isReadOnlyMode();
+  return _rankListId(_rankPos) + '|' + (ro ? 'fan' : 'be');
+}
+function _rankDeltaBase(){
+  if(typeof SERVER_URL === 'undefined' || !_rankPos) return null;
+  var key = _rankDeltaKey();
+  if(_rankDeltaCache[key]) return _rankDeltaCache[key].map;   // null while loading or when there is nothing to compare
+  var slot = _rankDeltaCache[key] = { map: null };
+  var listId = key.split('|')[0], fan = /\|fan$/.test(key);
+  fetch(SERVER_URL + '/list/' + encodeURIComponent(listId) + '/history?limit=2', { cache: 'no-cache' })
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(d){
+      var s = (d && Array.isArray(d.snapshots)) ? d.snapshots : [];
+      var snap = s[s.length - (fan ? 2 : 1)];
+      if(!snap || !Array.isArray(snap.players) || !snap.players.length) return;
+      var m = {};
+      snap.players.forEach(function(p){ if(p && p.pid != null && !(String(p.pid) in m)) m[String(p.pid)] = Number(p.rank); });
+      slot.map = m;
+      if(_rankDeltaCache[key] === slot && _rankDeltaKey() === key && typeof renderRankings === 'function') renderRankings();
+    })
+    .catch(function(e){ console.warn('[RANK_DELTA_NFL_V1] baseline not loaded:', e); });
+  return null;
+}
+function _rankDeltaOf(pid, trueRank){
+  var m = _rankDeltaBase();
+  if(!m || trueRank == null) return null;
+  var b = m[String(pid)];
+  return (b == null) ? 'new' : (b - trueRank);   // positive = moved up
+}
+function _rankCol_delta(){ return { key:'delta', label:'+/–', headClass:'col-delta', tdClass:'col-delta col-delta-cell',   // col-delta: football's 30px + clip rule, same as its watch list
+ 
+  num:function(){ return 0; },   // sorting is _rankDeltaSorted (needs Matt's rank, not just the pid)
+  render:function(pid){
+    var d = _rankDeltaOf(pid, _rankDeltaRk[pid]);
+    if(d === 'new') return '<span class="rdelta-new-badge" title="New since the last published rankings">🆕 NEW</span>';
+    if(d == null || d === 0) return '<span style="color:var(--text3)">—</span>';
+    if(d > 0) return '<span style="color:var(--green);font-weight:700">+' + d + '</span>';
+    return '<span style="color:var(--red);font-weight:700">' + d + '</span>';
+  } }; }
+// Sort: first click = biggest risers, next = biggest drops. 🆕 and dashes sink both ways (watch list rule).
+function _rankDeltaSorted(manualIds){
+  var rk = {}; manualIds.forEach(function(p, k){ rk[p] = k + 1; });
+  var dir = (_rankSortDir === 'asc') ? 1 : -1, view = manualIds.slice();
+  function v(p){ var d = _rankDeltaOf(p, rk[p]); return (typeof d === 'number') ? d : null; }
+  view.sort(function(a, b){ var va = v(a), vb = v(b);
+    if(va == null && vb == null) return rk[a] - rk[b]; if(va == null) return 1; if(vb == null) return -1;
+    return (va - vb) * dir || (rk[a] - rk[b]); });
+  return view;
+}
+// ── /RANK_DELTA_NFL_V1 ──
 function _rankSortedView(manualIds){
   // AV_COL_V1: the $ column lives in the FIXED columns, so it sorts here, not via the col
   // config. Empty boxes sink to the bottom in BOTH directions -- an unpriced player is not
   // "$0", he is unpriced.
+  if(_rankSortField === 'delta') return _rankDeltaSorted(manualIds);   // RANK_DELTA_NFL_V1
   if(_rankSortField === 'av'){
     var viewAv = manualIds.slice();
     var dirAv = (_rankSortDir === 'asc') ? 1 : -1;
@@ -4772,6 +4840,7 @@ async function publishRankingSet(btn){
       say('✓ ' + setName + ' rankings published: ' + pub.join(', ')
         + (other.length ? ('. Not changed: ' + other.join(', ')) : '') + '. Fans see it on their next page load.');
       done('✓ Published');
+      _rankDeltaCache = {};   // RANK_DELTA_NFL_V1: the +/- preview now measures from this publish
       _rankPingJay();   // PUBLISH_ONLY_TOOLBAR_V1: ping Jay when a rankings set is actually published
     } else {
       say('Nothing new to publish for ' + setName + ': ' + (other.join(', ') || 'no tabs found') + '.');
