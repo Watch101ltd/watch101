@@ -514,9 +514,8 @@ table.watch-list thead th.col-cbsowned,table.watch-list tbody td.col-cbsowned{te
 table.watch-list tr.own-group-row th{padding:2px 3px;font-size:8px;letter-spacing:0.08em;text-align:center;border-bottom:none;background:var(--surface);}  /* OWN_GROUP_HEADERS_NBA_V2: selector carries table.watch-list ON PURPOSE — the th.col-zone-divider rule higher up is (0,2,3) and sets text-align:left; a bare tr.own-group-row th was (0,1,2) and LOST, which left-parked the zone labels. This ties at (0,2,3) and wins by coming later. */
 table.watch-list tr.own-group-row th.own-grp{border-bottom:1px solid var(--border2);}
 table.watch-list tr.own-group-row th.own-grp-blank{border-bottom:none;}
-body.view-matts-take #nbamain-wrap tr.own-group-row,
-body.view-nine-cat #nbamain-wrap tr.own-group-row,
-body.view-thirteen-cat #nbamain-wrap tr.own-group-row{display:none !important;}  /* OWN_GROUP_HEADERS_NBA_V2: the static band's colspans cannot follow CSS-hidden columns, so it hides in EVERY compact mode on the static surfaces. The rankings band is computed per render and keeps working in all modes. */
+body.view-matts-take #nbamain-wrap tr.own-group-row{display:none !important;}  /* SITE_REVIEW_FIXES_NBA_V1: 9 Cat and 13 Cat now keep the band; _wlBandFit() recounts its colspans per view */
+  /* OWN_GROUP_HEADERS_NBA_V2: the static band's colspans cannot follow CSS-hidden columns, so it hides in EVERY compact mode on the static surfaces. The rankings band is computed per render and keeps working in all modes. */
 /* SHORT_LEAVES_NBA_V1 (2026-09-02, R10, the Dude): under the FG / FT / 3PT band the leaf labels read
    Made / Att / % (football's Yds / TD pattern) instead of repeating the group (FGM / FGA / FG%).
    Every leaf carries both spellings; the short one shows by default. In the three view modes
@@ -524,12 +523,8 @@ body.view-thirteen-cat #nbamain-wrap tr.own-group-row{display:none !important;} 
    views flip back to the full FGM / FG% spelling. The pool's band never hides; the rankings'
    band is computed per view, so both keep the short form always. */
 .lbl-f{display:none}
-body.view-matts-take #nbamain-wrap thead th .lbl-s,
-body.view-nine-cat #nbamain-wrap thead th .lbl-s,
-body.view-thirteen-cat #nbamain-wrap thead th .lbl-s{display:none}
-body.view-matts-take #nbamain-wrap thead th .lbl-f,
-body.view-nine-cat #nbamain-wrap thead th .lbl-f,
-body.view-thirteen-cat #nbamain-wrap thead th .lbl-f{display:inline}
+body.view-matts-take #nbamain-wrap thead th .lbl-s{display:none}  /* SITE_REVIEW_FIXES_NBA_V1: 9/13 Cat keep the short Made/Att/% labels now that their band shows */
+body.view-matts-take #nbamain-wrap thead th .lbl-f{display:inline}
 /* ── ALIGN_PASS_NBA_V1 (2026-08-27, Bug #196 — Matt on the 8/27 call: "this is left justify,
    this is right justified", the Dude: "They're off. Yep.") ─────────────────────────────────
    Basketball's port of football's 8/26-8/27 alignment work, and it is SMALLER than football's
@@ -1866,6 +1861,30 @@ mark.nr-m, #nr-tip mark, .col-note mark, .rk-note mark, .pc-note mark, .ftl-note
 .sc-clear{position:absolute;transform:translateY(-50%);width:20px;height:20px;border-radius:50%;border:none;background:rgba(148,163,184,0.22);color:inherit;font-size:15px;line-height:20px;text-align:center;cursor:pointer;padding:0;display:none;z-index:3;font-family:Arial,sans-serif}
 .sc-clear:hover{background:#ea580c;color:#fff}
 input.sc-has-text{padding-right:32px !important}
+/* SITE_REVIEW_FIXES_NBA_V1 (2026-12-01, Matt approved after the preview).
+   Phone (<=600px touch): Rankings hides its VIEW box (the phone shows cards, VIEW changed nothing there; the
+   watch list already hides its own); NBA Players keeps VIEW (its phone view is a table) on its own line under
+   DATE RANGE. Both pages were 485px wide on a 375px phone. Phone list cards: team, position and age on one line
+   (the position badge box stacked them on three).
+   Card (<=768px): the Type Tags box was squeezed to 0px beside Latest News/Contract and SPOTRAC ran 24px off
+   screen. Now the two link rows share one line (label text scales 13-18px) and the tags box sits under them at
+   full width. Measured clean at 360 and 375. */
+@media(max-width:600px) and (pointer:coarse){
+  span:has(+ #rk-view-mode-select), #rk-view-mode-select{display:none !important;}
+  .filterbar-row > div:has(> #np-view-mode-select){display:grid !important;grid-template-columns:auto auto;justify-content:start;align-items:center;gap:8px 10px;}
+  span:has(+ #np-view-mode-select){margin-left:0 !important;}
+  .pc-meta .pos-stack{display:inline-flex;gap:2px;vertical-align:1px;}
+  .pc-meta .pos-stack .pos-badge{vertical-align:0;}
+}
+@media(max-width:768px){
+  #ftl-overlay .ftl-herostats{flex:1 1 100%;min-width:0;}
+  #ftl-overlay .ftl-heronew{flex-wrap:wrap;column-gap:clamp(8px,2.5vw,14px);row-gap:8px;justify-content:space-between;}
+  #ftl-overlay .ftl-tags-slot{flex:1 1 100%;order:3;}
+  #ftl-overlay .ftl-tags-slot:empty{display:none;}
+  #ftl-overlay .ftl-newsrow .ftl-deeplinks-label{font-size:clamp(13px,3.9vw,18px);margin-bottom:0;}
+  #ftl-overlay .ftl-newsrow .ftl-deeplinks{margin-bottom:0;}
+  #ftl-overlay .ftl-heronew .ftl-rw-link{padding:5px 10px;}
+}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.mini.min.js"></script>
 <!-- SPORT_NO_PHILLY_V1 (2026-11-02, Matt's Claude, Session 60; WAITING ON MATT 37): Philly removed from the top row logos, The Lists menu and the footer on sport pages. ONE_LINE_ALWAYS_V1 in the fit script. -->
@@ -7290,6 +7309,8 @@ function _rankSortedView(manualIds){
   var dir = (_rankSortDir === 'asc') ? 1 : -1;
   view.sort(function(a, b){
     var va = col.num(a), vb = col.num(b);
+    var am = (typeof va === 'number' && !isFinite(va)), bm = (typeof vb === 'number' && !isFinite(vb));   // SITE_REVIEW_FIXES_NBA_V1: empty sinks both ways
+    if(am || bm) return (am && bm) ? 0 : (am ? 1 : -1);
     if(va < vb) return -1*dir;
     if(va > vb) return  1*dir;
     return 0;
@@ -7306,7 +7327,7 @@ function _rankSortBy(field){
   // was bouncing through another tab.
   if(field === 'rank'){ _rankSortField = null; _rankSortDir = 'desc'; renderRankings(); return; }
   if(_rankSortField === field){ _rankSortDir = (_rankSortDir === 'desc') ? 'asc' : 'desc'; }
-  else { _rankSortField = field; _rankSortDir = (field === 'age' || field === 'exp' || field === 'team') ? 'asc' : 'desc'; }   // EXP_COL_NBA_V1 + RANKINGS_WL_CLONE_NBA_V1 (team reads best ascending)
+  else { _rankSortField = field; _rankSortDir = _sortFirstDir(field); }   // SITE_REVIEW_FIXES_NBA_V1 (was age/exp/team asc; + ADP, Y! Rank, Player)   // EXP_COL_NBA_V1 + RANKINGS_WL_CLONE_NBA_V1 (team reads best ascending)
   renderRankings();
 }
 function _rankWireSortHeaders(){
@@ -8705,7 +8726,7 @@ function npRemoveFromList(pid, btnEl){
 function _npSortBy(field){
   if(!field) return;
   if(_npSortField === field){ _npSortDir = (_npSortDir === 'desc') ? 'asc' : 'desc'; }
-  else { _npSortField = field; _npSortDir = 'desc'; }
+  else { _npSortField = field; _npSortDir = _sortFirstDir(field); }   // SITE_REVIEW_FIXES_NBA_V1
   renderNbaPlayers();
 }
 
@@ -9936,6 +9957,30 @@ function _wlPid(item){ return (typeof item === 'string') ? item : (item && item.
 // ============================================================================
 // VIEW_MODES_NBA_V1 — three states, one dropdown. Both mode classes are removed before either is
 // applied, so the modes can never stack. 'full' simply adds neither.
+// SITE_REVIEW_FIXES_NBA_V1 (2026-12-01): the watch list's static group band (Ftx / Y! 1D / CBS / Games / FG /
+// FT / 3PT / Production) used to hide in 9 Cat and 13 Cat because its colspans could not follow the columns those
+// views hide. This recounts each band cell's visible columns per view. Schedule / Rostership cells (ros-*/sch-*)
+// are their own, so they are left out of the count. Called from COLS_AFTER_DRAW's afterDraw().
+function _wlBandFit(){
+  var t = document.querySelector('#nbamain-wrap table'); if(!t || !t.tHead) return;
+  var band = t.tHead.querySelector('tr.own-group-row'); if(!band) return;
+  var leafRow = [].slice.call(t.tHead.rows).filter(function(r){ return r !== band; })[0]; if(!leafRow) return;
+  var MODE = /\b(ros-cell|ros-grp|sch-cell)\b/;
+  var cells = [].slice.call(band.cells).filter(function(c){ return !MODE.test(c.className); });
+  cells.forEach(function(c){ if(!c.dataset.bfSpan) c.dataset.bfSpan = c.colSpan; c.colSpan = +c.dataset.bfSpan; c.style.display = ''; });
+  var b = document.body.classList; if(!(b.contains('view-nine-cat') || b.contains('view-thirteen-cat'))) return;
+  var leaves = [].slice.call(leafRow.cells).filter(function(c){ return !MODE.test(c.className); }), pos = 0;
+  cells.forEach(function(c){
+    var n = +c.dataset.bfSpan, vis = 0;
+    for(var i = pos; i < pos + n && i < leaves.length; i++){ if(getComputedStyle(leaves[i]).display !== 'none') vis++; }
+    pos += n;
+    if(vis){ c.colSpan = vis; } else { c.style.display = 'none'; }
+  });
+}
+// SITE_REVIEW_FIXES_NBA_V1: one first-click direction for all three tables (watch list, NBA Players, rankings).
+// Rankings already sorted Team/Age/Exp smallest-first ("team reads best ascending"); ADP and Yahoo Rank are
+// lower-is-better, so they open best-first; Player opens A to Z. Everything else opens largest-first.
+function _sortFirstDir(f){ return /^(name|team|age|exp|yrank|yahoorank)$/.test(f) ? 'asc' : 'desc'; }
 function setViewMode(mode){
   // RANK_VIEW_MODES_NBA_V1: 'rank-work' is backend-only; a read-only viewer who somehow
   // requests it lands on nine-cat instead (the option is also removed from their dropdown).
@@ -11857,7 +11902,7 @@ function sortBy(field){
   if(!field) return;
   if(field === 'rank'){ _sortField = null; _sortDir = 'desc'; updateSortArrows(); renderWatchList(); return; }
   if(_sortField === field){ _sortDir = (_sortDir === 'desc') ? 'asc' : 'desc'; }
-  else { _sortField = field; _sortDir = 'desc'; }
+  else { _sortField = field; _sortDir = _sortFirstDir(field); }   // SITE_REVIEW_FIXES_NBA_V1
   updateSortArrows();
   renderWatchList();
 }
@@ -15248,6 +15293,7 @@ table.sch-daysort tbody tr td.sch-cell.sch-hit{background:rgba(245,158,11,.10)}
       try { if(typeof window._schApply === 'function') window._schApply(); } catch(e){}
       applyAll(true);
     } while(again && ++guard < 3);
+    try { if(typeof _wlBandFit === 'function') _wlBandFit(); } catch(e){}   // SITE_REVIEW_FIXES_NBA_V1
     // One settling fit two frames later, exactly when the old watchers used to run theirs (the Add pill and
     // header fits measure the finished layout then).
     if(!fitRaf) fitRaf = requestAnimationFrame(function(){ requestAnimationFrame(function(){ fitRaf = 0; try { if(typeof fitTables === 'function') fitTables(); } catch(e){} }); });
