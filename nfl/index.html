@@ -1926,6 +1926,19 @@ body.compact-mode #nflmain-wrap colgroup col{width:auto !important}
 body.compact-mode #nflmain-wrap thead tr:first-child th:not(:first-child):not(:last-child){display:none !important}
 body.compact-mode #nflmain-wrap th:not(.col-note),body.compact-mode #nflmain-wrap td:not(.col-note){white-space:nowrap}
 body.compact-mode #nflmain-wrap th.col-note,body.compact-mode #nflmain-wrap td.col-note{width:auto !important;max-width:none !important;white-space:normal !important;overflow:visible !important;text-overflow:clip !important;line-height:1.4}
+/* SITE_REVIEW_FIXES_NFL_V1 (2026-12-02, Matt approved after the preview; basketball's SITE_REVIEW_FIXES_NBA_V1 twin).
+   Card (<=768px): the Type Tags box was squeezed to 0px beside Latest News/Contract on the fans' card and SPOTRAC ran
+   24px off screen on both. Now the two link rows share one line (label text scales 13-18px) and the tags box sits
+   under them at full width. Measured at 375 on the GitHub copy with the fans' layout forced. */
+@media(max-width:768px){
+  #ftl-overlay .ftl-herostats{flex:1 1 100%;min-width:0;}
+  #ftl-overlay .ftl-heronew{flex-wrap:wrap;column-gap:clamp(8px,2.5vw,14px);row-gap:8px;justify-content:space-between;}
+  #ftl-overlay .ftl-tags-slot{flex:1 1 100%;order:3;}
+  #ftl-overlay .ftl-tags-slot:empty{display:none;}
+  #ftl-overlay .ftl-newsrow .ftl-deeplinks-label{font-size:clamp(13px,3.9vw,18px);margin-bottom:0;}
+  #ftl-overlay .ftl-newsrow .ftl-deeplinks{margin-bottom:0;}
+  #ftl-overlay .ftl-heronew .ftl-rw-link{padding:5px 10px;}
+}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.mini.min.js"></script>
 <!-- SPORT_NO_PHILLY_V1 (2026-11-02, Matt's Claude, Session 60; WAITING ON MATT 37): Philly removed from the top row logos, The Lists menu and the footer on sport pages. ONE_LINE_ALWAYS_V1 in the fit script. -->
@@ -4572,7 +4585,7 @@ function _rankSortBy(field){
   // was bouncing through another tab.
   if(field === 'rank'){ _rankSortField = null; _rankSortDir = 'desc'; renderRankings(); return; }
   if(_rankSortField === field){ _rankSortDir = (_rankSortDir === 'desc') ? 'asc' : 'desc'; }
-  else { _rankSortField = field; _rankSortDir = (field === 'yrank' || field === 'age' || field === 'exp' || field === 'team' || field === 'bye' || field === 'adp') ? 'asc' : 'desc'; }   // RANKINGS_WL_CLONE_NFL_V1: exp + team read best ascending. BYE_WEEK_COL_V1: byes too (who is off EARLIEST)
+  else { _rankSortField = field; _rankSortDir = _sortFirstDir(field); }   // SITE_REVIEW_FIXES_NFL_V1 (same list, now shared)   // RANKINGS_WL_CLONE_NFL_V1: exp + team read best ascending. BYE_WEEK_COL_V1: byes too (who is off EARLIEST)
   renderRankings();
 }
 function _rankWireSortHeaders(){
@@ -6007,7 +6020,7 @@ function npRemoveFromList(pid, btnEl){
 function _npSortBy(field){
   if(!field) return;
   if(_npSortField === field){ _npSortDir = (_npSortDir === 'desc') ? 'asc' : 'desc'; }
-  else { _npSortField = field; _npSortDir = (field === 'adp') ? 'asc' : 'desc'; }   // ADP_COL_V1: rank-like, low = early pick
+  else { _npSortField = field; _npSortDir = _sortFirstDir(field); }   // SITE_REVIEW_FIXES_NFL_V1 (was ADP only)   // ADP_COL_V1: rank-like, low = early pick
   renderNflPlayers();
 }
 
@@ -10953,6 +10966,9 @@ function sortValueFor(field, p, s, pid){
   }
 }
 
+// SITE_REVIEW_FIXES_NFL_V1: one first-click direction for all three tables. Rankings already opened ADP, Yahoo Rank,
+// Age, Exp, Team and Bye smallest-first; the watch list and NFL Players did only ADP. Player opens A to Z.
+function _sortFirstDir(f){ return /^(name|team|age|exp|bye|adp|yrank)$/.test(f) ? 'asc' : 'desc'; }
 function sortBy(field){
   if(!field) return;
   if(field === 'rank'){
@@ -10966,7 +10982,7 @@ function sortBy(field){
     _sortDir = (_sortDir === 'desc') ? 'asc' : 'desc';
   } else {
     _sortField = field;
-    _sortDir = (field === 'adp') ? 'asc' : 'desc';   // ADP_COL_V1: rank-like, low = early pick
+    _sortDir = _sortFirstDir(field);   // SITE_REVIEW_FIXES_NFL_V1 (was ADP only; ADP_COL_V1)
   }
   updateSortArrows();
   renderWatchList();
