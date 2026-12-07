@@ -319,6 +319,7 @@ body{
 </style>
 
 <style id="content-pages-css">/* CONTENT_PAGES_PREVIEW_V1 */
+.w101-menu .w101-sub{background:var(--gold);color:#000;border:1px solid var(--gold);font-weight:700;padding:9px 16px}.w101-menu .w101-sub:hover{background:#fbbf24;border-color:#fbbf24;color:#000}
 .cp-intro{font-family:var(--font-display);font-size:19px;line-height:29px;color:var(--text2);margin:0 0 10px}
 .cp-flag{font-family:var(--font-display);font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--gold);margin:0 0 6px}
 .nf-bar{display:flex;gap:18px;flex-wrap:wrap;margin:8px 0 22px;font-family:var(--font-display);font-size:15px;color:var(--text3)}
@@ -336,7 +337,11 @@ body{
 .nf-tag{margin-top:4px;font-size:13px;font-family:var(--font-display);color:var(--nba-accent)}
 .nf-body{font-family:var(--font-display);font-size:18px;line-height:28px;color:var(--text2);margin-top:8px;overflow-wrap:anywhere}
 .nf-body p{margin:0 0 10px}.nf-body a{color:var(--turquoise)}
-.nf-more{display:block;margin:22px auto 0;font:700 15px var(--font-display);padding:10px 22px;border-radius:6px;border:1px solid var(--border2);background:transparent;color:var(--text);cursor:pointer}
+.nf-pager{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;margin:26px 0 6px;border-top:1px solid var(--border2);padding-top:22px}
+.nf-pg{font:700 15px var(--font-display);min-width:38px;text-align:center;padding:8px 11px;border-radius:6px;border:1px solid var(--border2)!important;color:var(--text2)!important;text-decoration:none!important}
+.nf-pg:hover{border-color:var(--nba-accent)!important;color:var(--text)!important}
+.nf-pg.on{background:var(--nba-accent);border-color:var(--nba-accent)!important;color:#fff!important}
+.nf-gap{color:var(--text3);padding:0 2px}
 .nf-status{font-family:var(--font-display);color:var(--text3);font-size:16px;padding:20px 0}
 @media(max-width:600px){.nf-item{grid-template-columns:56px 1fr;gap:12px}.nf-pic{width:56px;height:56px}.nf-date{margin-left:0;width:100%}}
 .ar-card{border-top:1px solid var(--border2);padding:20px 0}
@@ -421,7 +426,7 @@ body{
       <a href="about.html">About Us</a>
       <a href="updates.html" id="nav-updates">Updates</a>
       <a href="contact.html">Contact</a>
-      <a class="w101-sub" id="subscribe-btn" href="#">Subscribe</a>
+      <div class="w101-drop" id="drop-sub"><button type="button" class="w101-sub" onclick="w101Drop('drop-sub',event)" aria-haspopup="true">Subscribe</button><div class="w101-drop-panel"><a href="https://watch101nba.substack.com/subscribe" target="_blank" rel="noopener">Newsletter (Free)</a><a href="membership.html">Membership</a></div></div>
       <!-- MANAGE_LINK_V1 (2026-11-18, Matt's Claude): "Manage membership" menu. OFF until memberships open:
            turn on by setting ON=true and STRIPE to the Stripe customer portal login link in the script below. -->
       <div class="w101-drop" id="drop-manage" style="display:none">
@@ -449,7 +454,7 @@ body{
 <p class="cp-intro">Every player note from Matt's lists and rankings, newest first. Click a name to open his player card.</p>
 <div class="nf-bar" id="nf-bar"><div><b>List</b><button type="button" class="on" data-l="">All</button><button type="button" data-l="integrity-nba">9-Cat</button><button type="button" data-l="rankings-nba-overall">Redraft</button><button type="button" data-l="rankings-nba-dyn-overall">Dynasty</button></div><div><b>Position</b><button type="button" class="on" data-p="">All</button><button type="button" data-p="PG">PG</button><button type="button" data-p="SG">SG</button><button type="button" data-p="SF">SF</button><button type="button" data-p="PF">PF</button><button type="button" data-p="C">C</button></div></div>
 <div id="nf-list"><div class="nf-status">Loading notes...</div></div>
-<button type="button" class="nf-more" id="nf-more" hidden>Show more</button>
+<nav class="nf-pager" id="nf-pager" aria-label="Notes pages"></nav>
 </section>
 
 
@@ -688,9 +693,19 @@ var W101_SEEN_KEY = 'watch101-updates-seen';
   var YW  = 'https://watch101-nba-cache.wild-fog-21df.workers.dev/yahoo/league-ranks/478.l.17116';
   var LISTS = {'integrity-nba':'12 Team Daily 9-Cat','rankings-nba-overall':'Redraft Rankings','rankings-nba-dyn-overall':'Dynasty Rankings'};
   var POS5 = ['PG','SG','SF','PF','C'];
-  var PAGE = 20, shown = PAGE, feed = [], fList = '', fPos = '';
-  var listEl = document.getElementById('nf-list'), moreEl = document.getElementById('nf-more'), bar = document.getElementById('nf-bar');
+  /* NOTES_PAGES_V1 (2026-12-07, Matt): 10 notes per page, each page its own address
+     (notes.html?page=2), numbered links at the bottom. Filters ride in the address too. */
+  var PER = 10, feed = [];
+  var q = new URLSearchParams(location.search);
+  var fList = LISTS[q.get('list')] ? q.get('list') : '', fPos = POS5.indexOf(q.get('pos')) !== -1 ? q.get('pos') : '';
+  var page = Math.max(1, parseInt(q.get('page'), 10) || 1);
+  var listEl = document.getElementById('nf-list'), pagerEl = document.getElementById('nf-pager'), bar = document.getElementById('nf-bar');
   if(!listEl) return;
+  function href(pg, l, p){ var u = new URLSearchParams(); if(l) u.set('list', l); if(p) u.set('pos', p); if(pg > 1) u.set('page', pg); var s = u.toString(); return 'notes.html' + (s ? '?' + s : ''); }
+  Array.prototype.forEach.call(bar.querySelectorAll('button'), function(b){
+    var isL = b.hasAttribute('data-l'), v = b.getAttribute(isL ? 'data-l' : 'data-p');
+    b.classList.toggle('on', isL ? v === fList : v === fPos);
+  });
 
   function get(url, tries){
     tries = tries || 2;
@@ -711,8 +726,9 @@ var W101_SEEN_KEY = 'watch101-updates-seen';
 
   function render(){
     var rows = feed.filter(function(n){ return (!fList || n.list === fList) && (!fPos || n.pos.indexOf(fPos) !== -1); });
-    if(!rows.length){ listEl.innerHTML = '<div class="nf-status">No notes match.</div>'; moreEl.hidden = true; return; }
-    listEl.innerHTML = rows.slice(0, shown).map(function(n){
+    if(!rows.length){ listEl.innerHTML = '<div class="nf-status">No notes match.</div>'; pagerEl.innerHTML = ''; return; }
+    var pages = Math.ceil(rows.length / PER); if(page > pages) page = pages;
+    listEl.innerHTML = rows.slice((page - 1) * PER, page * PER).map(function(n){
       var link = 'nba/?player=' + encodeURIComponent(n.pid);
       var team = n.team ? '<img class="nf-logo" src="https://sleepercdn.com/images/team_logos/nba/' + esc(n.team.toLowerCase()) + '.png" alt="" loading="lazy" onerror="this.remove()">' + esc(n.team) : '';
       var meta = [team, esc(n.pos.join(','))].filter(Boolean).join(' · ');
@@ -721,17 +737,22 @@ var W101_SEEN_KEY = 'watch101-updates-seen';
         + '<div class="nf-tag">' + esc(LISTS[n.list] || n.list) + (n.rank ? ' · #' + n.rank : '') + '</div>'
         + '<div class="nf-body">' + rich(n.t) + '</div></div></div>';
     }).join('');
-    moreEl.hidden = rows.length <= shown;
+    var h = [];
+    if(page > 1) h.push('<a class="nf-pg nf-step" href="' + href(page - 1, fList, fPos) + '">&lsaquo; Newer</a>');
+    for(var i = 1; i <= pages; i++){
+      if(i === 1 || i === pages || Math.abs(i - page) <= 2){ h.push(i === page ? '<span class="nf-pg on" aria-current="page">' + i + '</span>' : '<a class="nf-pg" href="' + href(i, fList, fPos) + '">' + i + '</a>'); }
+      else if(h[h.length - 1] !== '<span class="nf-gap">&hellip;</span>'){ h.push('<span class="nf-gap">&hellip;</span>'); }
+    }
+    if(page < pages) h.push('<a class="nf-pg nf-step" href="' + href(page + 1, fList, fPos) + '">Older &rsaquo;</a>');
+    pagerEl.innerHTML = pages > 1 ? h.join('') : '';
+    if(page > 1) document.title = 'Notes, page ' + page + ' | Watch101';
   }
 
   bar.addEventListener('click', function(e){
     var b = e.target.closest('button'); if(!b) return;
     var isList = b.hasAttribute('data-l');
-    Array.prototype.forEach.call(b.parentNode.querySelectorAll('button'), function(x){ x.classList.toggle('on', x === b); });
-    if(isList) fList = b.getAttribute('data-l'); else fPos = b.getAttribute('data-p');
-    shown = PAGE; render();
+    location.href = href(1, isList ? b.getAttribute('data-l') : fList, isList ? fPos : b.getAttribute('data-p'));
   });
-  moreEl.addEventListener('click', function(){ shown += PAGE; render(); });
 
   var ids = Object.keys(LISTS);
   Promise.all([
