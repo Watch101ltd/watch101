@@ -15585,5 +15585,26 @@ table.sch-daysort tbody tr td.sch-cell.sch-hit{background:rgba(245,158,11,.10)}
 })();
 </script>
 <!-- /ADS_SLOTS_V1 -->
+<script>
+/* PLAYER_DEEPLINK_NBA_V1 (2026-12-07, Matt's Claude, Matt: "Make the change to get the player name links on notes working").
+   nba/?player=<Sleeper id> opens that player's From the Logo card once the player DB and stats have loaded
+   (status bar reads "Ready."). The Notes page links here. Waits up to 30s, then gives up quietly. */
+(function(){
+  var pid = new URLSearchParams(location.search).get('player');
+  if(!pid || !/^\d+$/.test(pid)) return;
+  var tries = 0;
+  (function tryOpen(){
+    tries++;
+    var sb = document.getElementById('status-bar');
+    var ready = sb && /^Ready\./.test(sb.textContent || '');
+    if(ready && typeof openFromTheLogo === 'function' && _playerDB && _playerDB[pid]){
+      setTimeout(function(){ try { openFromTheLogo(pid); } catch(e){ console.warn('[PLAYER_DEEPLINK_NBA_V1] open failed', e); } }, 600);
+      return;
+    }
+    if(tries < 100) setTimeout(tryOpen, 300);
+    else console.warn('[PLAYER_DEEPLINK_NBA_V1] player ' + pid + ' not found or page not ready');
+  })();
+})();
+</script>
 </body>
 </html>
