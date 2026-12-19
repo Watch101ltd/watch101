@@ -9864,6 +9864,7 @@ function _w101MembersOnlyRow(colspan, kind, need){
   return '<tr class="w101-locked-row"><td colspan="' + colspan + '" style="text-align:center;padding:26px 14px;border:1px dashed var(--gold);background:rgba(245,158,11,.08);font-size:15px;color:var(--text2)">' +
     '<strong style="color:var(--gold);font-size:17px;margin-right:8px">' + escapeHtml(w.title) + '</strong>' + escapeHtml(w.text) +
     ' <a href="' + W101_MEMBERSHIP_URL + '" style="color:var(--gold);font-weight:700;margin-left:8px;text-decoration:underline">' + escapeHtml(w.link) + '</a>' +
+    _w101SignInLinkHtml() +
     '</td></tr>';
 }
 function _w101MembersOnlyCard(kind, need){
@@ -9939,6 +9940,7 @@ function _w101LockedRowHtml(pid){
   return '<tr class="w101-locked-row"><td colspan="35" style="text-align:center;padding:18px 14px;border:1px dashed var(--gold);background:rgba(245,158,11,.08);font-size:15px;color:var(--text2)">' +
     '<strong style="color:var(--gold);font-size:17px;margin-right:8px">' + escapeHtml(w.title) + '</strong>' + escapeHtml(w.text) +
     ' <a href="' + W101_MEMBERSHIP_URL + '" style="color:var(--gold);font-weight:700;margin-left:8px;text-decoration:underline">' + escapeHtml(w.link) + '</a>' +
+    _w101SignInLinkHtml() +
     '</td></tr>';
 }
 // Phone cards: one message card for the first placeholder, nothing for the rest.
@@ -9951,6 +9953,225 @@ function _w101LockedCardHtml(pid){
     '<a href="' + W101_MEMBERSHIP_URL + '" style="display:inline-block;margin-top:8px;color:var(--gold);font-weight:700;text-decoration:underline">' + escapeHtml(w.link) + '</a>' +
     '</div>';
 }
+// ----------------------------------------------------------------------------
+// MEMBERSHIP_PAGE_NBA_V1, THE SIGN IN BOX (2026-12-18 ~23:00, PC Walter, at the Dude's word:
+// "Why don't we do steps 3 and 4 now ahead of time?").
+//
+// SWITCHED OFF until W101_MEMBERS_URL below is filled in with the front desk Worker's address
+// (MEMBERS_WORKER_V1). While it is empty: no button, no box, no network calls, nothing a visitor can see.
+// To LOOK at the box before then, add ?signinpreview=1 to the address. It opens but cannot sign anyone in.
+//
+// PLAIN WORDS. A member clicks "Sign in", types their email, gets a six digit code by email, types it.
+// The front desk answers with a 30 day sign in and a wristband for their level. Both are kept in this
+// browser. The page then loads again, and this time every list request carries the wristband, so the
+// NAS sends what that level may see. On later visits the page quietly trades the sign in for a fresh
+// wristband (a wristband only lasts a day, so a cancelled member loses access within a day).
+// Kept in this browser: w101_session, w101_session_exp, w101_wristband, w101_wristband_exp, w101_level,
+// w101_email. No password exists anywhere.
+//
+// STAFF ONLY: the "rows blocked at the top" slider (the Dude, 12/18: "have a slider somewhere where we
+// can block out the top amount of players that we want"). It shows only for a staff sign in, and the NAS
+// checks the staff wristband again before it changes anything.
+// ----------------------------------------------------------------------------
+var W101_MEMBERS_URL = '';   // e.g. 'https://watch101-members.EXAMPLE.workers.dev'  EMPTY = sign in is off
+
+function _w101SignInOn(){ return !!W101_MEMBERS_URL; }
+function _w101SignInDemo(){ try { return !W101_MEMBERS_URL && /[?&]signinpreview=1(?:&|$)/.test(window.location.search || ''); } catch(e){ return false; } }
+function _w101Store(k, v){ try { if(v == null) localStorage.removeItem(k); else localStorage.setItem(k, String(v)); } catch(e){} }
+function _w101Read(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
+function _w101Session(){
+  var t = _w101Read('w101_session'), exp = Number(_w101Read('w101_session_exp') || 0);
+  return (t && exp > (Date.now() / 1000)) ? t : '';
+}
+function _w101Level(){ return _w101Session() ? (_w101Read('w101_level') || 'free') : ''; }
+function _w101LevelName(l){ return ({ allstar: 'All-Star', halloffame: 'Hall of Fame', founder: 'Founder', staff: 'Staff', free: 'No active membership' })[l] || ''; }
+// r = the front desk's answer to /auth/verify or /auth/refresh
+function _w101SaveSignIn(r){
+  if(r.session) _w101Store('w101_session', r.session);
+  if(r.session_expires) _w101Store('w101_session_exp', r.session_expires);
+  _w101Store('w101_level', r.member_active ? r.level : 'free');
+  if(r.wristband && r.wristband_expires){ _w101Store('w101_wristband', r.wristband); _w101Store('w101_wristband_exp', r.wristband_expires); }
+  else { _w101Store('w101_wristband', null); _w101Store('w101_wristband_exp', null); }
+}
+function _w101ClearSignIn(){
+  ['w101_session','w101_session_exp','w101_wristband','w101_wristband_exp','w101_level','w101_email'].forEach(function(k){ _w101Store(k, null); });
+}
+async function _w101Post(path, body){
+  var res = await fetch(W101_MEMBERS_URL + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  var data = null; try { data = await res.json(); } catch(e){}
+  return { status: res.status, ok: res.ok, data: data || {} };
+}
+async function w101AuthRequestCode(email){
+  var r = await _w101Post('/auth/request-code', { email: email });
+  return r.ok ? { ok: true, message: r.data.message || 'Check your email for the code.' } : { ok: false, message: r.data.error || 'Something went wrong. Try again in a minute.' };
+}
+async function w101AuthVerify(email, code){
+  var r = await _w101Post('/auth/verify', { email: email, code: code });
+  if(r.ok && r.data.signed_in){ _w101SaveSignIn(r.data); _w101Store('w101_email', String(email).trim().toLowerCase()); return { ok: true, level: r.data.level }; }
+  return { ok: false, message: r.data.error || 'That code is not right or has run out. Ask for a new one.' };
+}
+// Trades the 30 day sign in for a fresh wristband. A dead sign in is forgotten; a front desk that cannot be
+// reached changes nothing (the member keeps whatever wristband they still hold).
+async function w101AuthRefresh(){
+  var t = _w101Session();
+  if(!t) return { signed_in: false };
+  var r;
+  try { r = await _w101Post('/auth/refresh', { session: t }); } catch(e){ return { signed_in: true, unreachable: true }; }
+  if(r.status === 401){ _w101ClearSignIn(); return { signed_in: false }; }
+  if(r.ok && r.data.signed_in){ _w101SaveSignIn(r.data); return { signed_in: true, level: _w101Level() }; }
+  return { signed_in: true, unreachable: true };
+}
+async function w101AuthSignOut(){
+  var t = _w101Session();
+  _w101ClearSignIn();
+  if(t){ try { await _w101Post('/auth/signout', { session: t }); } catch(e){} }
+}
+// Runs once when the page opens. If the wristband is missing or has under an hour left, get a fresh one.
+// If that produced a wristband where there was none, the lists already loaded without it, so the page
+// loads again, one time only.
+async function _w101Startup(){
+  if(!_w101SignInOn()) return;
+  if(!_w101Session()){ if(_w101Read('w101_wristband')){ _w101Store('w101_wristband', null); _w101Store('w101_wristband_exp', null); } return; }
+  var had = !!_w101Wristband();
+  var left = Number(_w101Read('w101_wristband_exp') || 0) - (Date.now() / 1000);
+  if(had && left > 3600) return;
+  await w101AuthRefresh();
+  try { _w101PaintSignInButton(); } catch(e){}
+  if(!had && _w101Wristband()){
+    try { if(!sessionStorage.getItem('w101_reloaded')){ sessionStorage.setItem('w101_reloaded', '1'); window.location.reload(); } } catch(e){}
+  }
+}
+function _w101SignInLinkHtml(){
+  if(!(_w101SignInOn() || _w101SignInDemo()) || _w101Session()) return '';
+  return ' <a href="#" onclick="w101OpenSignIn();return false" style="color:var(--text2);margin-left:14px;text-decoration:underline">Already a member? Sign in</a>';
+}
+function _w101PaintSignInButton(){
+  if(!(_w101SignInOn() || _w101SignInDemo())) return;
+  var b = document.getElementById('w101-signin-btn');
+  if(!b){
+    var anchor = document.getElementById('drop-sub') || document.getElementById('subscribe-btn');
+    if(!anchor || !anchor.parentNode) return;
+    b = document.createElement('a'); b.id = 'w101-signin-btn'; b.href = '#';
+    b.onclick = function(ev){ if(ev) ev.preventDefault(); w101OpenSignIn(); return false; };
+    anchor.parentNode.insertBefore(b, anchor.nextSibling);
+  }
+  var lvl = _w101Level();
+  b.textContent = lvl ? (lvl === 'free' ? 'Signed in' : _w101LevelName(lvl)) : 'Sign in';
+  b.title = lvl ? 'Signed in. Click for your membership.' : 'Member sign in';
+}
+function _w101CloseSignIn(){ var o = document.getElementById('w101-signin-overlay'); if(o && o.parentNode) o.parentNode.removeChild(o); }
+function w101OpenSignIn(){
+  _w101CloseSignIn();
+  var o = document.createElement('div'); o.id = 'w101-signin-overlay';
+  o.setAttribute('style', 'position:fixed;inset:0;z-index:10050;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;padding:16px');
+  o.onclick = function(ev){ if(ev.target === o) _w101CloseSignIn(); };
+  var box = document.createElement('div');
+  box.setAttribute('style', 'width:100%;max-width:400px;background:var(--bg,#0b0f14);color:var(--text,#e5e7eb);border:1px solid var(--gold,#f59e0b);border-radius:10px;padding:22px 20px;font-size:15px;line-height:1.45;box-shadow:0 18px 50px rgba(0,0,0,.6)');
+  o.appendChild(box); document.body.appendChild(o);
+  var IN = 'width:100%;box-sizing:border-box;margin:8px 0 12px;padding:11px 12px;font-size:16px;border-radius:6px;border:1px solid var(--border2,#374151);background:rgba(255,255,255,.05);color:inherit';
+  var BTN = 'width:100%;padding:11px 12px;font-size:15px;font-weight:700;border-radius:6px;border:1px solid var(--gold,#f59e0b);background:var(--gold,#f59e0b);color:#000;cursor:pointer';
+  var BTN2 = 'width:100%;margin-top:8px;padding:9px 12px;font-size:14px;border-radius:6px;border:1px solid var(--border2,#374151);background:none;color:inherit;cursor:pointer';
+  var H = '<div style="font-size:19px;font-weight:700;color:var(--gold,#f59e0b);margin-bottom:6px">';
+  function say(t, bad){ var m = document.getElementById('w101si-msg'); if(m){ m.textContent = t || ''; m.style.color = bad ? '#f87171' : 'var(--text2,#9ca3af)'; } }
+  function busy(id, on, label){ var b = document.getElementById(id); if(b){ b.disabled = !!on; if(label) b.textContent = label; b.style.opacity = on ? '.6' : '1'; } }
+  function closeBtn(){ return '<button type="button" id="w101si-close" style="' + BTN2 + '">Close</button>'; }
+
+  function drawSignedOut(){
+    box.innerHTML = H + 'Member sign in</div>' +
+      '<div style="color:var(--text2,#9ca3af)">Type the email you paid with. We email you a six digit code. No password.</div>' +
+      '<input id="w101si-email" type="email" autocomplete="email" placeholder="you@example.com" style="' + IN + '">' +
+      '<button type="button" id="w101si-send" style="' + BTN + '">Email me a code</button>' +
+      '<div id="w101si-step2" style="display:none;margin-top:14px">' +
+        '<div style="color:var(--text2,#9ca3af)">Type the six digit code from the email.</div>' +
+        '<input id="w101si-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" style="' + IN + 'letter-spacing:.3em;text-align:center">' +
+        '<button type="button" id="w101si-go" style="' + BTN + '">Sign in</button>' +
+      '</div>' +
+      '<div id="w101si-msg" style="min-height:20px;margin-top:10px;font-size:14px"></div>' + closeBtn();
+    document.getElementById('w101si-close').onclick = _w101CloseSignIn;
+    var emailEl = document.getElementById('w101si-email'), codeEl = document.getElementById('w101si-code');
+    try { emailEl.focus(); } catch(e){}
+    document.getElementById('w101si-send').onclick = async function(){
+      var email = (emailEl.value || '').trim();
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ say('That does not look like an email address.', true); return; }
+      if(_w101SignInDemo()){ document.getElementById('w101si-step2').style.display = ''; say('This is only a look at the box. Sign in is not switched on yet.'); return; }
+      busy('w101si-send', true, 'Sending...'); say('');
+      try {
+        var r = await w101AuthRequestCode(email);
+        say(r.message, !r.ok);
+        if(r.ok){ document.getElementById('w101si-step2').style.display = ''; try { codeEl.focus(); } catch(e){} }
+      } catch(e){ say('Could not reach the sign in service. Try again in a minute.', true); }
+      busy('w101si-send', false, 'Email me a new code');
+    };
+    document.getElementById('w101si-go').onclick = async function(){
+      var email = (emailEl.value || '').trim(), code = (codeEl.value || '').replace(/\D/g, '');
+      if(code.length !== 6){ say('The code is six digits.', true); return; }
+      if(_w101SignInDemo()){ say('This is only a look at the box. Sign in is not switched on yet.'); return; }
+      busy('w101si-go', true, 'Checking...'); say('');
+      try {
+        var r = await w101AuthVerify(email, code);
+        if(r.ok){ say('Signed in. Loading your lists...'); try { sessionStorage.removeItem('w101_reloaded'); } catch(e){} window.location.reload(); return; }
+        say(r.message, true);
+      } catch(e){ say('Could not reach the sign in service. Try again in a minute.', true); }
+      busy('w101si-go', false, 'Sign in');
+    };
+    codeEl.addEventListener('keydown', function(ev){ if(ev.key === 'Enter') document.getElementById('w101si-go').click(); });
+    emailEl.addEventListener('keydown', function(ev){ if(ev.key === 'Enter') document.getElementById('w101si-send').click(); });
+  }
+
+  function drawSignedIn(){
+    var lvl = _w101Level(), email = _w101Read('w101_email') || '';
+    var staff = (lvl === 'staff');
+    box.innerHTML = H + 'Your membership</div>' +
+      '<div>' + escapeHtml(email) + '</div>' +
+      '<div style="margin:4px 0 14px;color:var(--text2,#9ca3af)">' + escapeHtml(_w101LevelName(lvl) || '') + '</div>' +
+      (staff ? (
+        '<div style="border-top:1px solid var(--border2,#374151);padding-top:12px;margin-bottom:12px">' +
+          '<div style="font-weight:700">Rows blocked at the top of the daily list</div>' +
+          '<div style="color:var(--text2,#9ca3af);font-size:13px">For visitors who are not members. Staff only.</div>' +
+          '<div style="display:flex;align-items:center;gap:10px;margin:10px 0">' +
+            '<input id="w101si-range" type="range" min="0" max="50" step="1" value="10" style="flex:1">' +
+            '<input id="w101si-num" type="number" min="0" max="500" step="1" value="10" style="width:74px;padding:8px;font-size:16px;border-radius:6px;border:1px solid var(--border2,#374151);background:rgba(255,255,255,.05);color:inherit;text-align:center">' +
+          '</div>' +
+          '<button type="button" id="w101si-save" style="' + BTN + '">Save the number</button>' +
+          '<div id="w101si-lockstate" style="font-size:13px;color:var(--text2,#9ca3af);margin-top:8px"></div>' +
+        '</div>') : '') +
+      '<button type="button" id="w101si-out" style="' + BTN2 + '">Sign out</button>' +
+      '<div id="w101si-msg" style="min-height:20px;margin-top:10px;font-size:14px"></div>' + closeBtn();
+    document.getElementById('w101si-close').onclick = _w101CloseSignIn;
+    document.getElementById('w101si-out').onclick = async function(){
+      busy('w101si-out', true, 'Signing out...');
+      try { await w101AuthSignOut(); } catch(e){}
+      window.location.reload();
+    };
+    if(staff){
+      var range = document.getElementById('w101si-range'), num = document.getElementById('w101si-num'), state = document.getElementById('w101si-lockstate');
+      range.oninput = function(){ num.value = range.value; };
+      num.oninput = function(){ var v = Number(num.value); if(v >= 0 && v <= 50) range.value = String(v); };
+      var hdr = { 'X-W101-Wristband': _w101Wristband() };
+      fetch(SERVER_URL + '/membership/status', { cache: 'no-store', headers: hdr }).then(function(r){ return r.json(); }).then(function(d){
+        if(d && typeof d.hidden_top === 'number'){ num.value = String(d.hidden_top); range.value = String(Math.min(d.hidden_top, 50)); }
+        if(state && d) state.textContent = 'The lock is ' + (d.lock_on ? 'ON' : 'OFF') + ' right now. The on/off switch is not here on purpose.';
+      }).catch(function(){ if(state) state.textContent = 'Could not read the current number from the NAS.'; });
+      document.getElementById('w101si-save').onclick = async function(){
+        var v = Number(num.value);
+        if(!Number.isInteger(v) || v < 0 || v > 500){ say('Type a whole number from 0 to 500.', true); return; }
+        busy('w101si-save', true, 'Saving...'); say('');
+        try {
+          var res = await fetch(SERVER_URL + '/membership/settings', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-W101-Wristband': _w101Wristband() }, body: JSON.stringify({ hidden_top: v }) });
+          var d = null; try { d = await res.json(); } catch(e){}
+          if(res.ok && d && d.ok) say('Saved. Visitors who are not members now have the top ' + d.hidden_top + ' blocked (it was ' + d.was + ').');
+          else say((d && (d.message || d.error)) || 'The NAS did not accept that.', true);
+        } catch(e){ say('Could not reach the NAS.', true); }
+        busy('w101si-save', false, 'Save the number');
+      };
+    }
+  }
+  if(_w101Session()) drawSignedIn(); else drawSignedOut();
+}
+(function(){
+  function go(){ try { _w101PaintSignInButton(); } catch(e){} try { _w101Startup(); } catch(e){} }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+})();
 // ============================== /MEMBERSHIP_PAGE_NBA_V1 block ==============================
 
 async function loadListFromStorage(){
