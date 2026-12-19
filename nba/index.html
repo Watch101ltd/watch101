@@ -6279,6 +6279,7 @@ function _rankDynFanHidden(){
 function _rankPublicAllow(){
   if(!((typeof _isReadOnlyMode === 'function') && _isReadOnlyMode())) return null;
   if(_rankDynFanHidden()) return {};   // DYN_UNPUBLISHED_FAN_V1: nothing public (also hides the card's Dynasty Rank pill)
+  if(_w101RankLockedAll) return {};    // MEMBERSHIP_PAGE_NBA_V1 pass 2: same for a visitor the Rankings are locked to (hides the card's rank pill too)
   var a = {};
   _rankOverallOrderNow().slice(0, RANK_PUBLIC_CAP).forEach(function(pid){ a[String(pid)] = true; });
   return a;
@@ -6353,6 +6354,15 @@ function renderRankings(){
     if(statusEl) statusEl.textContent = '';
     try { renderRankTiers(); } catch(_ht){}
     try { var _hPh = document.getElementById('rank-phone-card-list'); if(_hPh) _hPh.innerHTML = '<div class="empty-state" style="text-align:center;padding:18px">' + _hMsg + '</div>'; } catch(_hp){}
+    return;
+  }
+  if(_w101RankLockedAll){   // MEMBERSHIP_PAGE_NBA_V1 pass 2: Rankings are members only for this visitor. One message, no table.
+    var _wCols = []; try { _wCols = _rankColsFor(_rankPos) || []; } catch(_wc){}
+    try { _rankRenderHead(_wCols); } catch(_wh){}
+    tbody.innerHTML = _w101MembersOnlyRow(_wCols.length + 5, 'rankings', _w101RankLockedAll.need);
+    if(statusEl) statusEl.textContent = '';
+    try { renderRankTiers(); } catch(_wt){}
+    try { var _wPh = document.getElementById('rank-phone-card-list'); if(_wPh) _wPh.innerHTML = _w101MembersOnlyCard('rankings', _w101RankLockedAll.need); } catch(_wp){}
     return;
   }
   // _rankings[pos] is the source of truth for ORDER. First render with no saved order seeds from the
@@ -7242,7 +7252,7 @@ function _rankDeltaBase(){
   if(_rankDeltaCache[key]) return _rankDeltaCache[key].map;   // null while loading or when there is nothing to compare
   var slot = _rankDeltaCache[key] = { map: null };
   var listId = key.split('|')[0], fan = /\|fan$/.test(key);
-  fetch(SERVER_URL + '/list/' + encodeURIComponent(listId) + '/history?limit=2', { cache: 'no-cache' })
+  fetch(SERVER_URL + '/list/' + encodeURIComponent(listId) + '/history?limit=2', _w101ListFetchOpts())   /* MEMBERSHIP_PAGE_NBA_V1 */
     .then(function(r){ return r.ok ? r.json() : null; })
     .then(function(d){
       var s = (d && Array.isArray(d.snapshots)) ? d.snapshots : [];
@@ -7757,6 +7767,7 @@ async function loadRankingsFromNAS(){
   // files in List Data/_Approval Tools promote staging -> production per SET.
   var _rkFan = false;
   try { _rkFan = (typeof _isReadOnlyMode === 'function') && !!_isReadOnlyMode(); } catch(e){ _rkFan = false; }
+  _w101RankLockedAll = (_rkFan && _w101PreviewN() > 0) ? { need: 'allstar' } : null;   // MEMBERSHIP_PAGE_NBA_V1 pass 2: decided fresh on every load (?lockpreview on the real site shows the members message)
   // RANK_TEAL_V1 (2026-08-08 - the Dude's catch, same day as TEAL_STAMP_TWINS_V1):
   // the teal logo-sub line must correspond to WHATEVER you're on - and picking a
   // rankings entry leaves currentListId parked on the last real list, so the line
@@ -7780,7 +7791,7 @@ async function loadRankingsFromNAS(){
     var _envs = _rkFan ? ['list', 'list-staging'] : ['list-staging'];   // RANKINGS_PUBLISH_V1
     return (async function(){
       for(var _e = 0; _e < _envs.length; _e++){
-        var _t = await fetch(SERVER_URL + '/' + _envs[_e] + '/' + _id, {cache:'no-cache'});
+        var _t = await fetch(SERVER_URL + '/' + _envs[_e] + '/' + _id, _w101ListFetchOpts());   // MEMBERSHIP_PAGE_NBA_V1 (same {cache:'no-cache'}; wristband header only when one is saved)
         if(_t.ok) return { res: _t, env: _envs[_e] };
       }
       return { res: null, env: null };
@@ -7804,6 +7815,10 @@ async function loadRankingsFromNAS(){
         var payload = (data && data.data && Array.isArray(data.data.players)) ? data.data
                     : (data && Array.isArray(data.players)) ? data : null;
         var players = payload ? payload.players : null;
+        // MEMBERSHIP_PAGE_NBA_V1 pass 2: the NAS held this set back from this visitor. Remember it (the Overall
+        // answer names the level needed) and adopt nothing, so the table never falls back to the Yahoo order.
+        try { var _wM = data && data.membership; if(_wM && _wM.lock_on === true && _wM.full === false && (pos === 'Overall' || !_w101RankLockedAll)) _w101RankLockedAll = { need: _wM.need || 'allstar' }; } catch(_wE){}
+        if(_w101RankLockedAll) players = null;
         // RANK_TIERS_V1 - tiers ride the same payload. Snapshot on arrival for the anti-wipe guard.
         try {
           var _rtKey = ((_rankSet === 'dynasty') ? 'dynasty' : 'redraft') + '|' + pos;
@@ -8403,7 +8418,7 @@ document.addEventListener('click', function(e){
     if(board)board.innerHTML='<div class="mm-msg">Loading rank history\u2026</div>';
     if(ov){ov.classList.add('mm-open');document.body.style.overflow='hidden';}
     try{
-      var res=await fetch(SERVER_URL+'/list/'+encodeURIComponent(listId)+'/history?limit=5&player='+encodeURIComponent(mmFocal),{cache:'no-cache'});
+      var res=await fetch(SERVER_URL+'/list/'+encodeURIComponent(listId)+'/history?limit=5&player='+encodeURIComponent(mmFocal),_w101ListFetchOpts())   /* MEMBERSHIP_PAGE_NBA_V1 */;
       if(!res.ok)throw new Error('history fetch '+res.status);
       var data=await res.json();
       mmSnaps=(data.snapshots||[]).map(function(s){
@@ -9054,6 +9069,12 @@ function renderWatchList(){
   const tbody = document.getElementById('watch-list-body');
   const countEl = document.getElementById('count-badge');
   countEl.textContent = _watchList.length + (_watchList.length === 1 ? ' player' : ' players');
+  if(_watchList.length === 0 && _w101ListLockedAll){   // MEMBERSHIP_PAGE_NBA_V1 pass 2: members only list
+    countEl.textContent = 'Members';
+    tbody.innerHTML = _w101MembersOnlyRow(35, 'list', _w101ListLockedAll.need);
+    try { var _wPc = document.getElementById('phone-card-list'); if(_wPc) _wPc.innerHTML = _w101MembersOnlyCard('list', _w101ListLockedAll.need); } catch(_wPe){}
+    return;
+  }
   if(_watchList.length === 0){
     // WATCHLIST_PUBLISH_V1 — a customer and an editor need different sentences here.
     // The old single message told a CUSTOMER to "use the search bar above to add players",
@@ -9793,7 +9814,12 @@ async function autoSaveToNbaNAS(){
 // MEMBERSHIP_PAGE_NBA_V1 (2026-12-18, PC Walter, at the Dude's word). The PAGE half of the membership
 // lock. The server half is MEMBERSHIP_DOOR_NBA_V1 in Fantasy Basketball/server/server.js.
 // Plan: Memory (Claude)/01 Active Projects/MEMBERSHIP_LOCK_BUILD_PLAN_2026-12-18.md  (step 3)
-// PASS 1 COVERS THE WATCH LIST ONLY (the table and the phone cards). The Rankings tabs are pass 2.
+// PASS 1 (12/18 ~22:10): the watch list, the table and the phone cards.
+// PASS 2 (12/18 ~22:35), the Dude: "free visitors, not seeing rankings at all. All they see is the 9-cat
+// daily list with the top 10 blocked out." So for someone below a list's level the NAS now sends a PREVIEW
+// (top rows cut) for the 9-cat daily list only, and NO players for every other list and for all Rankings.
+// The page shows a "for members" message in place of the table for those. The Rankings engine is never
+// handed a cut list, so its gap filling and its Overall-to-position flow are left exactly as they were.
 //
 // PLAIN WORDS. When the lock is on, the NAS sends a free visitor the list with the top rows already
 // taken out, plus a note saying how many it held back. This block puts that many PLACEHOLDER rows back
@@ -9814,11 +9840,40 @@ async function autoSaveToNbaNAS(){
 // on fantasywatch101.com. This browser then hides its own top 10 and draws the message. Real site only
 // (it is read-only there, so nothing can be saved by accident); on the GitHub page the word does nothing.
 // It is a look, not a lock: the full list still arrived. Only the NAS door is the lock.
-// TO RETIRE: delete this block and the eight call sites marked MEMBERSHIP_PAGE_NBA_V1.
+// TO RETIRE: delete this block and every call site marked MEMBERSHIP_PAGE_NBA_V1.
 // ============================================================================
 var W101_LOCK_PID = '__w101_locked_';
 var W101_MEMBERSHIP_URL = '../membership.html';   // NOT in Cloudflare Deploy yet (12/18). It has to be before the lock goes on.
 var _w101Lock = null;   // { hidden_top, need } for the list on screen when rows are held back, else null
+var _w101ListLockedAll = null;   // { need } when the list on screen is members only for this visitor, else null
+var _w101RankLockedAll = null;   // { need } when the Rankings are members only for this visitor, else null
+var W101_PREVIEW_LIST = 'integrity-nba';   // ?lockpreview copies the NAS default: only this list gets a preview
+
+// Did the NAS say "nothing for you on this list"?
+function _w101LockedAllOf(body){
+  var n = body && body.membership;
+  return (n && n.lock_on === true && n.full === false && n.preview !== true) ? { need: n.need || 'allstar' } : null;
+}
+function _w101MembersWords(kind, need){
+  var hof = (need === 'halloffame');
+  if(kind === 'rankings') return { title: 'The rankings are for members.', text: hof ? 'These come with Hall of Fame.' : 'Subscribe to see them.', link: 'See membership levels' };
+  return { title: 'This list is for members.', text: hof ? 'It comes with Hall of Fame.' : 'Subscribe to see it.', link: 'See membership levels' };
+}
+function _w101MembersOnlyRow(colspan, kind, need){
+  var w = _w101MembersWords(kind, need);
+  return '<tr class="w101-locked-row"><td colspan="' + colspan + '" style="text-align:center;padding:26px 14px;border:1px dashed var(--gold);background:rgba(245,158,11,.08);font-size:15px;color:var(--text2)">' +
+    '<strong style="color:var(--gold);font-size:17px;margin-right:8px">' + escapeHtml(w.title) + '</strong>' + escapeHtml(w.text) +
+    ' <a href="' + W101_MEMBERSHIP_URL + '" style="color:var(--gold);font-weight:700;margin-left:8px;text-decoration:underline">' + escapeHtml(w.link) + '</a>' +
+    '</td></tr>';
+}
+function _w101MembersOnlyCard(kind, need){
+  var w = _w101MembersWords(kind, need);
+  return '<div class="w101-locked-card" style="text-align:center;padding:18px 12px;margin:8px 0;border:1px dashed var(--gold);border-radius:8px;background:rgba(245,158,11,.08);color:var(--text2);font-size:14px">' +
+    '<div style="color:var(--gold);font-weight:700;font-size:16px;margin-bottom:4px">' + escapeHtml(w.title) + '</div>' +
+    '<div>' + escapeHtml(w.text) + '</div>' +
+    '<a href="' + W101_MEMBERSHIP_URL + '" style="display:inline-block;margin-top:8px;color:var(--gold);font-weight:700;text-decoration:underline">' + escapeHtml(w.link) + '</a>' +
+    '</div>';
+}
 
 function _w101IsLockedPid(pid){ return typeof pid === 'string' && pid.indexOf(W101_LOCK_PID) === 0; }
 
@@ -9853,7 +9908,7 @@ function _w101ApplyLock(body, players){
       n = Math.min(Number(note.hidden_top), 500); need = note.need || need;               // the NAS already cut them
     } else {
       var pv = _w101PreviewN();
-      if(pv > 0 && players.length > pv){ players = players.slice(pv); n = pv; }           // preview: cut our own copy
+      if(pv > 0 && players.length > pv && (typeof LIST_ID === 'undefined' || LIST_ID === W101_PREVIEW_LIST)){ players = players.slice(pv); n = pv; }   // preview: cut our own copy (9-cat daily only)
     }
   } catch(e){ n = 0; }
   if(!n){ _w101Lock = null; return players; }
@@ -9915,11 +9970,23 @@ async function loadListFromStorage(){
   // have appeared to vanish on every refresh. The rankings were given this split; the watch
   // list was not. Same file, same week, one of a pair.
   const _wlFan = (typeof _isReadOnlyMode === 'function') && !!_isReadOnlyMode();
+  _w101ListLockedAll = null;   // MEMBERSHIP_PAGE_NBA_V1: decided fresh on every load
   for(const env of (_wlFan ? ['list'] : ['list-staging'])){
     try {
       const res = await fetch(SERVER_URL + '/' + env + '/' + LIST_ID, _w101ListFetchOpts());   // MEMBERSHIP_PAGE_NBA_V1 (same {cache:'no-cache'} as before; adds the wristband header only when one is saved)
       if(!res.ok) continue;
       const body = await res.json();
+      // MEMBERSHIP_PAGE_NBA_V1 pass 2: the NAS sent no players because this visitor is below this list's level
+      // (or ?lockpreview on the real site, for any list but the 9-cat daily). Show the members message and stop:
+      // no falling back to an old copy saved in this browser.
+      _w101ListLockedAll = _w101LockedAllOf(body);
+      if(!_w101ListLockedAll && _w101PreviewN() > 0 && LIST_ID !== W101_PREVIEW_LIST) _w101ListLockedAll = { need: 'halloffame' };
+      if(_w101ListLockedAll){
+        _watchList = []; _w101Lock = null;
+        currentTiers = []; _tiersSnapshotAtLoad = []; _tiersUserMutated = false; _tiersLoadedOk = true;
+        try { const _elL = document.getElementById('logo-sub'); if(_elL && !_rkViewUp()) _elL.textContent = 'For members'; } catch(_eL){}
+        return;
+      }
       const players = body && body.data && body.data.players;
       if(Array.isArray(players) && players.length > 0){
         _watchList = _w101ApplyLock(body, players);   // MEMBERSHIP_PAGE_NBA_V1 (unchanged list unless the NAS held rows back, or ?lockpreview on the real site)
@@ -12208,7 +12275,7 @@ const _ftlSnapCache = {};
 async function _ftlSnapshotHistory(listId){
   if (_ftlSnapCache[listId]) return _ftlSnapCache[listId];
   try {
-    const res = await fetch(SERVER_URL + '/list/' + encodeURIComponent(listId) + '/history?limit=10', { cache: 'no-cache' });
+    const res = await fetch(SERVER_URL + '/list/' + encodeURIComponent(listId) + '/history?limit=10', _w101ListFetchOpts())   /* MEMBERSHIP_PAGE_NBA_V1 */;
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     _ftlSnapCache[listId] = Array.isArray(data && data.snapshots) ? data.snapshots : [];
@@ -12234,7 +12301,7 @@ function _ftlHistoryListId(){
 async function _ftlLoadHistoryNotes(){
   if (_ftlNotesHistory) return _ftlNotesHistory;
   try {
-    const res = await fetch(SERVER_URL + '/history/notes');
+    const res = await fetch(SERVER_URL + '/history/notes', (_w101Wristband() ? { headers: { 'X-W101-Wristband': _w101Wristband() } } : undefined))   /* MEMBERSHIP_PAGE_NBA_V1: no options at all unless a wristband is saved */;
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     _ftlNotesHistory = (data && typeof data === 'object') ? data : {};
