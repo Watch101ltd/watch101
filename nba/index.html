@@ -3554,6 +3554,7 @@ function _exportRows(){
   for(var i=0; i<_watchList.length; i++){
     var it = _watchList[i] || {};
     var pid = it.pid;
+    if(_w101IsLockedPid(pid)) continue;   // MEMBERSHIP_PAGE_NBA_V1: placeholders are not players
     var p = (_playerDB && _playerDB[pid]) || {};
     var s = (typeof _statsRow === 'function') ? (_statsRow(pid) || {}) : {};
     var y = (typeof _yahooFor === 'function') ? _yahooFor(pid) : null;
@@ -9069,13 +9070,14 @@ function renderWatchList(){
   let sortedIds = getSortedWatchList();
   // NBA_WL_STATFILTER_V1 — apply the STAT FILTERING box (team / min PTS / age) to the display.
   if(typeof _wlFilterActive === 'function' && _wlFilterActive()){
-    sortedIds = sortedIds.filter(pid => _wlPassesFilter(pid));
+    sortedIds = sortedIds.filter(pid => _w101IsLockedPid(pid) || _wlPassesFilter(pid));   // MEMBERSHIP_PAGE_NBA_V1: the subscribe row stays put under a filter
   }
   // NBAMAIN_SEARCH_FILTER_V1 — instant name filter from the main search box (filters MY list).
   var _wlSearchEl = document.getElementById('player-search');
   var _wlSearchQ = _wlSearchEl ? _foldSearch((_wlSearchEl.value||'').trim()) : '';
   if(_wlSearchQ){
     sortedIds = sortedIds.filter(function(pid){
+      if(_w101IsLockedPid(pid)) return true;   // MEMBERSHIP_PAGE_NBA_V1
       var pp = (_playerDB && _playerDB[pid]) || null;
       var nm = pp ? _foldSearch(pp.full_name || ((pp.first_name||'') + ' ' + (pp.last_name||'')).trim() || '') : '';
       return nm.indexOf(_wlSearchQ) !== -1;
@@ -9096,6 +9098,7 @@ function renderWatchList(){
     const originalIdx = _wlIndexOf(pid);
     const rank = (originalIdx >= 0) ? (originalIdx + 1) : (displayIdx + 1);
     const priority = (originalIdx >= 0) ? _wlPriority(_watchList[originalIdx]) : 0;
+    if(_w101IsLockedPid(pid)) return _w101LockedRowHtml(pid);   // MEMBERSHIP_PAGE_NBA_V1
     if(!p){
       return '<tr>' +
         '<td colspan="34" class="left" style="color:var(--text3)">(unknown player_id: ' + escapeHtml(pid) + ')</td>' +
@@ -9184,6 +9187,7 @@ function _renderPhoneList(sortedIds){
   if(!host) return;
   if(!sortedIds || !sortedIds.length){ host.innerHTML = ''; return; }
   var _cards = sortedIds.map(function(pid){   /* BUG165: cards first, then the tier wrap decides the final HTML */
+    if(_w101IsLockedPid(pid)) return _w101LockedCardHtml(pid);   // MEMBERSHIP_PAGE_NBA_V1
     var p = (_playerDB && _playerDB[pid]) || null;
     if(!p) return '';
     var originalIdx = _wlIndexOf(pid);
@@ -9785,6 +9789,115 @@ async function autoSaveToNbaNAS(){
   }
 }
 
+// ============================================================================
+// MEMBERSHIP_PAGE_NBA_V1 (2026-12-18, PC Walter, at the Dude's word). The PAGE half of the membership
+// lock. The server half is MEMBERSHIP_DOOR_NBA_V1 in Fantasy Basketball/server/server.js.
+// Plan: Memory (Claude)/01 Active Projects/MEMBERSHIP_LOCK_BUILD_PLAN_2026-12-18.md  (step 3)
+// PASS 1 COVERS THE WATCH LIST ONLY (the table and the phone cards). The Rankings tabs are pass 2.
+//
+// PLAIN WORDS. When the lock is on, the NAS sends a free visitor the list with the top rows already
+// taken out, plus a note saying how many it held back. This block puts that many PLACEHOLDER rows back
+// at the top of the list in memory. Their only job is to keep every rank number right everywhere on the
+// page (rank = position in the list, in dozens of places), so the first real player still shows as #11.
+// The table and the phone list draw the placeholders as ONE "subscribe" message and nothing else.
+// A placeholder has no name, no stats and no notes in it. The real top rows never reached this browser.
+//
+// THE DUDE, 12/18: "Where the top ten would be, I want a visitor to see subscriber information, like
+// subscribe in order to get the top ten." The wording below is a placeholder for Matt to rewrite.
+//
+// WRISTBAND: once sign in exists it saves the member's wristband in this browser (w101_wristband and
+// w101_wristband_exp). When one is there and not expired, list requests carry it in the X-W101-Wristband
+// header. With none saved, requests go out exactly as they always have. That matters: the header makes
+// the browser ask the NAS for permission first, and only the rebuilt NAS server grants it.
+//
+// PREVIEW, to SEE the locked look without turning the real lock on: add ?lockpreview=10 to the address
+// on fantasywatch101.com. This browser then hides its own top 10 and draws the message. Real site only
+// (it is read-only there, so nothing can be saved by accident); on the GitHub page the word does nothing.
+// It is a look, not a lock: the full list still arrived. Only the NAS door is the lock.
+// TO RETIRE: delete this block and the eight call sites marked MEMBERSHIP_PAGE_NBA_V1.
+// ============================================================================
+var W101_LOCK_PID = '__w101_locked_';
+var W101_MEMBERSHIP_URL = '../membership.html';   // NOT in Cloudflare Deploy yet (12/18). It has to be before the lock goes on.
+var _w101Lock = null;   // { hidden_top, need } for the list on screen when rows are held back, else null
+
+function _w101IsLockedPid(pid){ return typeof pid === 'string' && pid.indexOf(W101_LOCK_PID) === 0; }
+
+function _w101Wristband(){
+  try {
+    var w = localStorage.getItem('w101_wristband');
+    var exp = Number(localStorage.getItem('w101_wristband_exp') || 0);
+    if(w && exp > (Date.now() / 1000)) return w;
+  } catch(e){}
+  return '';
+}
+function _w101ListFetchOpts(){
+  var o = { cache: 'no-cache' };
+  var w = _w101Wristband();
+  if(w) o.headers = { 'X-W101-Wristband': w };
+  return o;
+}
+function _w101PreviewN(){
+  try {
+    if(!((typeof _isReadOnlyMode === 'function') && _isReadOnlyMode())) return 0;   // real site only
+    var m = /[?&]lockpreview=(\d{1,3})(?:&|$)/.exec(window.location.search || '');
+    return m ? Math.min(Number(m[1]), 200) : 0;
+  } catch(e){ return 0; }
+}
+// Takes the NAS answer and the players it carried. Returns the list to keep in memory.
+function _w101ApplyLock(body, players){
+  var n = 0, need = 'allstar';
+  try {
+    players = players.filter(function(it){ return !_w101IsLockedPid(_wlPid(it)); });   // never stack placeholders
+    var note = body && body.membership;
+    if(note && note.lock_on === true && note.full === false && Number(note.hidden_top) > 0){
+      n = Math.min(Number(note.hidden_top), 500); need = note.need || need;               // the NAS already cut them
+    } else {
+      var pv = _w101PreviewN();
+      if(pv > 0 && players.length > pv){ players = players.slice(pv); n = pv; }           // preview: cut our own copy
+    }
+  } catch(e){ n = 0; }
+  if(!n){ _w101Lock = null; return players; }
+  var pads = [];
+  for(var i = 1; i <= n; i++) pads.push({ pid: W101_LOCK_PID + i, priority: 0, notes: [] });
+  _w101Lock = { hidden_top: n, need: need };
+  return pads.concat(players);
+}
+function _w101LockedCount(){
+  var n = 0;
+  try { for(var i = 0; i < _watchList.length; i++){ if(_w101IsLockedPid(_wlPid(_watchList[i]))) n++; } } catch(e){}
+  return n;
+}
+function _w101LockedWords(){
+  var n = _w101LockedCount();
+  var hof = !!(_w101Lock && _w101Lock.need === 'halloffame');
+  return {
+    title: 'Subscribe to get the top ' + n + '.',
+    text: 'Ranks 1 to ' + n + ' on this list are for ' + (hof ? 'Hall of Fame members.' : 'members.'),
+    link: 'See membership levels'
+  };
+}
+// Table: the first placeholder draws the message across the whole row, the rest draw as hidden rows
+// (the row recycler needs exactly one row per list entry).
+function _w101LockedRowHtml(pid){
+  if(pid !== W101_LOCK_PID + '1') return '<tr class="w101-locked-pad" style="display:none"><td colspan="35"></td></tr>';
+  var w = _w101LockedWords();
+  return '<tr class="w101-locked-row"><td colspan="35" style="text-align:center;padding:18px 14px;border:1px dashed var(--gold);background:rgba(245,158,11,.08);font-size:15px;color:var(--text2)">' +
+    '<strong style="color:var(--gold);font-size:17px;margin-right:8px">' + escapeHtml(w.title) + '</strong>' + escapeHtml(w.text) +
+    ' <a href="' + W101_MEMBERSHIP_URL + '" style="color:var(--gold);font-weight:700;margin-left:8px;text-decoration:underline">' + escapeHtml(w.link) + '</a>' +
+    '</td></tr>';
+}
+// Phone cards: one message card for the first placeholder, nothing for the rest.
+function _w101LockedCardHtml(pid){
+  if(pid !== W101_LOCK_PID + '1') return '';
+  var w = _w101LockedWords();
+  return '<div class="w101-locked-card" style="text-align:center;padding:16px 12px;margin:8px 0;border:1px dashed var(--gold);border-radius:8px;background:rgba(245,158,11,.08);color:var(--text2);font-size:14px">' +
+    '<div style="color:var(--gold);font-weight:700;font-size:16px;margin-bottom:4px">' + escapeHtml(w.title) + '</div>' +
+    '<div>' + escapeHtml(w.text) + '</div>' +
+    '<a href="' + W101_MEMBERSHIP_URL + '" style="display:inline-block;margin-top:8px;color:var(--gold);font-weight:700;text-decoration:underline">' + escapeHtml(w.link) + '</a>' +
+    '</div>';
+}
+// ============================== /MEMBERSHIP_PAGE_NBA_V1 block ==============================
+
 async function loadListFromStorage(){
   // ── WATCHLIST_PUBLISH_V1 (2026-08-25, per the Dude) ────────────────────────────────────
   // WAS: for(const env of ['list','list-staging']) — one order for BOTH sites, production
@@ -9804,12 +9917,12 @@ async function loadListFromStorage(){
   const _wlFan = (typeof _isReadOnlyMode === 'function') && !!_isReadOnlyMode();
   for(const env of (_wlFan ? ['list'] : ['list-staging'])){
     try {
-      const res = await fetch(SERVER_URL + '/' + env + '/' + LIST_ID, {cache: 'no-cache'});
+      const res = await fetch(SERVER_URL + '/' + env + '/' + LIST_ID, _w101ListFetchOpts());   // MEMBERSHIP_PAGE_NBA_V1 (same {cache:'no-cache'} as before; adds the wristband header only when one is saved)
       if(!res.ok) continue;
       const body = await res.json();
       const players = body && body.data && body.data.players;
       if(Array.isArray(players) && players.length > 0){
-        _watchList = players;
+        _watchList = _w101ApplyLock(body, players);   // MEMBERSHIP_PAGE_NBA_V1 (unchanged list unless the NAS held rows back, or ?lockpreview on the real site)
         // TIERS_V1 — hydrate this list's tiers from the same payload (legacy files have none).
         currentTiers = (body && body.data && Array.isArray(body.data.tiers)) ? body.data.tiers : [];
         _tiersSnapshotAtLoad = currentTiers.slice();
@@ -11948,7 +12061,9 @@ function getSortedWatchList(){
     if(cmp === 0) return a.idx - b.idx;
     return cmp;
   });
-  return indexed.map(x => x.pid);
+  const _w101Out = indexed.map(x => x.pid);   // MEMBERSHIP_PAGE_NBA_V1: under a stat sort the subscribe row stays at the top (placeholders have no stats and would sink)
+  const _w101Pads = _w101Out.filter(_w101IsLockedPid);
+  return _w101Pads.length ? _w101Pads.concat(_w101Out.filter(x => !_w101IsLockedPid(x))) : _w101Out;
 }
 
 function initSortHandlers(){
