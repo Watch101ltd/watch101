@@ -1920,7 +1920,7 @@ input.sc-has-text{padding-right:32px !important}
       <a href="../contact.html">Contact</a>
       <a class="w101-sub" id="subscribe-btn" href="#">Subscribe</a>
       <!-- SUBSCRIBE_MENU_NBA_V1 (2026-12-18, PC Walter, at the Dude's word): on the GitHub copy ONLY, Subscribe becomes the same yellow menu the home page has (Newsletter (Free) to Substack, Membership to ../membership.html). On fantasywatch101.com it does nothing, because membership.html is not in Cloudflare Deploy yet. Mirrors SUBSCRIBE_MENU_PREVIEW_V1 on the home page. -->
-      <script>(function(){if(location.hostname!=='watch101ltd.github.io')return;var st=document.createElement('style');st.textContent='.w101-menu .w101-sub{background:var(--gold);color:#000;border:1px solid var(--gold);font-weight:700;padding:9px 16px}.w101-menu .w101-sub:hover{background:#fbbf24;border-color:#fbbf24;color:#000}';document.head.appendChild(st);var s=document.getElementById('subscribe-btn');if(!s)return;var w=document.createElement('div');w.className='w101-drop';w.id='drop-sub';w.innerHTML='<button type="button" class="w101-sub" onclick="w101Drop(\'drop-sub\',event)" aria-haspopup="true">Subscribe</button><div class="w101-drop-panel"><a href="https://watch101nba.substack.com/subscribe" target="_blank" rel="noopener">Newsletter (Free)</a><a href="../membership.html">Membership</a></div>';s.parentNode.replaceChild(w,s);})();</script>
+      <script>(function(){if(location.hostname!=='watch101ltd.github.io')return;var st=document.createElement('style');st.textContent='.w101-menu .w101-sub{background:var(--gold);color:#000;border:1px solid var(--gold);font-weight:700;padding:9px 16px}.w101-menu .w101-sub:hover{background:#fbbf24;border-color:#fbbf24;color:#000}';document.head.appendChild(st);var s=document.getElementById('subscribe-btn');if(!s)return;var w=document.createElement('div');w.className='w101-drop';w.id='drop-sub';w.innerHTML='<button type="button" class="w101-sub" onclick="w101Drop(\'drop-sub\',event)" aria-haspopup="true">Subscribe</button><div class="w101-drop-panel"><a href="https://watch101nba.substack.com/subscribe" target="_blank" rel="noopener">Newsletter (Free)</a><a href="../membership.html">Membership</a><a href="#" onclick="w101OpenSignIn();return false">Already a member? Sign in</a></div>';   /* SIGNIN_EVERYWHERE_V1 (the Dude, 12/19): every place you can subscribe also offers sign in */s.parentNode.replaceChild(w,s);})();</script>
       <!-- MANAGE_LINK_V1 (2026-11-18, Matt's Claude): "Manage membership" menu. OFF until memberships open:
            turn on by setting ON=true and STRIPE to the Stripe customer portal login link in the script below. -->
       <div class="w101-drop" id="drop-manage" style="display:none">
@@ -9976,7 +9976,8 @@ function _w101LockedCardHtml(pid){
 var W101_MEMBERS_URL = '';   // e.g. 'https://watch101-members.EXAMPLE.workers.dev'  EMPTY = sign in is off
 
 function _w101SignInOn(){ return !!W101_MEMBERS_URL; }
-function _w101SignInDemo(){ try { return !W101_MEMBERS_URL && /[?&]signinpreview=1(?:&|$)/.test(window.location.search || ''); } catch(e){ return false; } }
+function _w101SignInAsked(){ try { return /[?&]signin=1(?:&|$)/.test(window.location.search || ''); } catch(e){ return false; } }   // a "sign in" link on another page sends people here with ?signin=1
+function _w101SignInDemo(){ try { return !W101_MEMBERS_URL && (_w101SignInAsked() || /[?&]signinpreview=1(?:&|$)/.test(window.location.search || '')); } catch(e){ return false; } }
 function _w101Store(k, v){ try { if(v == null) localStorage.removeItem(k); else localStorage.setItem(k, String(v)); } catch(e){} }
 function _w101Read(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
 function _w101Session(){
@@ -10043,7 +10044,7 @@ async function _w101Startup(){
 }
 function _w101SignInLinkHtml(){
   if(!(_w101SignInOn() || _w101SignInDemo()) || _w101Session()) return '';
-  return ' <a href="#" onclick="w101OpenSignIn();return false" style="color:var(--text2);margin-left:14px;text-decoration:underline">Already a member? Sign in</a>';
+  return ' <span style="margin-left:14px;color:var(--text2)">Already a member? <a href="#" onclick="w101OpenSignIn();return false" style="color:var(--text2);text-decoration:underline">Click here to sign in</a></span>';
 }
 function _w101PaintSignInButton(){
   if(!(_w101SignInOn() || _w101SignInDemo())) return;
@@ -10093,7 +10094,7 @@ function w101OpenSignIn(){
     document.getElementById('w101si-send').onclick = async function(){
       var email = (emailEl.value || '').trim();
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ say('That does not look like an email address.', true); return; }
-      if(_w101SignInDemo()){ document.getElementById('w101si-step2').style.display = ''; say('This is only a look at the box. Sign in is not switched on yet.'); return; }
+      if(!_w101SignInOn()){ document.getElementById('w101si-step2').style.display = ''; say('This is only a look at the box. Sign in is not switched on yet.'); return; }
       busy('w101si-send', true, 'Sending...'); say('');
       try {
         var r = await w101AuthRequestCode(email);
@@ -10105,7 +10106,7 @@ function w101OpenSignIn(){
     document.getElementById('w101si-go').onclick = async function(){
       var email = (emailEl.value || '').trim(), code = (codeEl.value || '').replace(/\D/g, '');
       if(code.length !== 6){ say('The code is six digits.', true); return; }
-      if(_w101SignInDemo()){ say('This is only a look at the box. Sign in is not switched on yet.'); return; }
+      if(!_w101SignInOn()){ say('This is only a look at the box. Sign in is not switched on yet.'); return; }
       busy('w101si-go', true, 'Checking...'); say('');
       try {
         var r = await w101AuthVerify(email, code);
@@ -10169,7 +10170,12 @@ function w101OpenSignIn(){
   if(_w101Session()) drawSignedIn(); else drawSignedOut();
 }
 (function(){
-  function go(){ try { _w101PaintSignInButton(); } catch(e){} try { _w101Startup(); } catch(e){} }
+  function go(){
+    try { _w101PaintSignInButton(); } catch(e){}
+    try { _w101Startup(); } catch(e){}
+    // SIGNIN_EVERYWHERE_V1 (the Dude, 12/19 02:26): arriving with ?signin=1 opens the box straight away.
+    try { if(_w101SignInAsked() && !_w101Session()) w101OpenSignIn(); } catch(e){}
+  }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
 })();
 // ============================== /MEMBERSHIP_PAGE_NBA_V1 block ==============================
