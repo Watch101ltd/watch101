@@ -7984,7 +7984,7 @@ function _npStatValue(field, p, s, pid){
     case 'yowned': { const y=_yahooFor(pid); return (y&&y.roster_pct!=null)?Number(y.roster_pct):null; }
     case 'cbsowned': { var cv=_cbsForNum(pid); return (cv!=null)?Number(cv):null; }
     case 'ychg': return (typeof window._ychgVal === 'function') ? window._ychgVal(pid) : null;   // YCHG_COL_NBA_V1
-    case 'ros_d1': case 'ros_d3': case 'ros_d7': case 'ros_d14': case 'ros_d30': case 'ros_w1': case 'ros_w2': case 'ros_w4': return (typeof window._rosVal === 'function') ? window._rosVal(field, pid) : null;   // ROS_SORT_NBA_V1
+    case 'ros_d1': case 'ros_d3': case 'ros_d7': case 'ros_d14': case 'ros_d30': case 'ros_w1': case 'ros_w2': case 'ros_w3': case 'ros_w4': return (typeof window._rosVal === 'function') ? window._rosVal(field, pid) : null;   // ROS_SORT_NBA_V1
     default: return null;
   }
 }
@@ -12308,7 +12308,7 @@ function sortValueFor(field, p, s, pid){
     case 'yowned': { const y=_yahooFor(pid); return (y&&y.roster_pct!=null)?Number(y.roster_pct):null; }   // NBA_YAHOO_OWNERSHIP_V1
     case 'cbsowned': { var cv=_cbsForNum(pid); return (cv!=null)?Number(cv):null; }   // NBA_CBS_OWNERSHIP_V1
     case 'ychg': return (typeof window._ychgVal === 'function') ? window._ychgVal(pid) : null;   // YCHG_COL_NBA_V1
-    case 'ros_d1': case 'ros_d3': case 'ros_d7': case 'ros_d14': case 'ros_d30': case 'ros_w1': case 'ros_w2': case 'ros_w4': return (typeof window._rosVal === 'function') ? window._rosVal(field, pid) : null;   // ROS_SORT_NBA_V1
+    case 'ros_d1': case 'ros_d3': case 'ros_d7': case 'ros_d14': case 'ros_d30': case 'ros_w1': case 'ros_w2': case 'ros_w3': case 'ros_w4': return (typeof window._rosVal === 'function') ? window._rosVal(field, pid) : null;   // ROS_SORT_NBA_V1
     case 'delta': return _wlDeltaFor(pid);   // WL_DELTA_V1 (null = unstamped, sorts to bottom)
     case 'type': { const _ti=_wlIndexOf(pid); const _tt=(_ti>=0)?_wlTypeTags(_watchList[_ti]):[]; return _tt.length ? _tt.length : null; }   // TYPE_TAGS_SEED_V1 (tag count, nulls bottom)
     default: return null;
@@ -15408,6 +15408,7 @@ body.view-rostership th.col-stat, body.view-rostership td.col-stat-a, body.view-
 body:not(.view-rostership) .ros-cell{display:none!important}
 body.view-rostership th.ros-hide, body.view-rostership th.ychg-band{display:none!important}
 body.view-rostership .ros-cbs-first{border-left:2px solid var(--court-bright,#f97316)!important}
+body.view-rostership td.col-cbsowned.ros-own-up{color:var(--green,#22c55e)!important} body.view-rostership td.col-cbsowned.ros-own-dn{color:var(--red,#ef4444)!important}   /* CBS_WEEK_PCT_NBA_V1 */
 .yahoo-lbl{color:var(--yahoo-lbl,#a3e635)!important;font-weight:800;letter-spacing:.04em}
 th.ychg-band{padding:0!important;text-align:center!important}
 th.ros-grp .ros-sub{color:var(--text3,#6b7280);font-weight:700}
@@ -15435,7 +15436,7 @@ table.sch-daysort tbody tr td.sch-cell.sch-hit{background:rgba(245,158,11,.10)}
       other column (1st click biggest gains, 2nd biggest drops, flip-flop); no number sinks both ways. The 1D / 3D / 7D
       pick is a small dropdown in the band directly above the column (remembered per browser). Band label "Y!" is
       written out "Yahoo!" in lime green. The +/- (rank move) column narrows 31 -> 26px.
-   2. Rostership View (View dropdown): stats swapped for Yahoo! Owned -> 1D/3D/7D/14D/30D and CBS Owned -> 1wk/2wk/4wk.
+   2. Rostership View (View dropdown): stats swapped for Yahoo! Owned -> 1D/3D/7D/14D/30D and CBS Owned -> 1wk/2wk/3wk/4wk (CBS_WEEK_PCT_NBA_V1).
    Data: Yahoo `own_chg: {d1,d3,d7,d14,d30}` on each Yahoo player; CBS `/cbs/rostered-changes` ({players:[{name,team,
    w1,w2,w4}]}). Both = WAITING ON JAY 22 (server daily save). Until then every cell is a dash; a real 0 prints 0.
    Yahoo's roster_delta is NOT used: measured 11/13 it is change since Monday, not 1 day.
@@ -15448,7 +15449,7 @@ table.sch-daysort tbody tr td.sch-cell.sch-hit{background:rgba(245,158,11,.10)}
   var TB = [['watch-list-body','data-nba-pid'],['rankings-body','data-rank-pid'],['nba-players-body','data-np-pid']];
   var SW = ['d1','d3','d7'], SWL = { d1:'1D', d3:'3D', d7:'7D' };
   var swKey = 'd1'; try { var s0 = localStorage.getItem('w101_ychg_sw'); if(SW.indexOf(s0) !== -1) swKey = s0; } catch(e){}
-  var ROS = [['y','d1','1D'],['y','d3','3D'],['y','d7','7D'],['y','d14','14D'],['y','d30','30D'],['c','w1','1wk'],['c','w2','2wk'],['c','w4','4wk']];
+  var ROS = [['y','d1','1D'],['y','d3','3D'],['y','d7','7D'],['y','d14','14D'],['y','d30','30D'],['c','w1','1wk'],['c','w2','2wk'],['c','w3','3wk'],['c','w4','4wk']];
   var cbsChg = null, cbsTried = false;
 
   function fmt(v){
@@ -15464,25 +15465,27 @@ table.sch-daysort tbody tr td.sch-cell.sch-hit{background:rgba(245,158,11,.10)}
     var nm = norm(p.full_name || ((p.first_name || '') + ' ' + (p.last_name || ''))), tm = String(p.team || '').toUpperCase();
     var r = cbsChg[nm + '|' + tm] || cbsChg[nm]; return r ? r[k] : null;
   }
-  // CBS_WEEKLY_CHG_NBA_V1 (2026-11-23, PC Walter, Jay's call after the 11/23 meeting): the CBS 1wk / 2wk / 4wk cells are week by week.
-  // The server's w1 / w2 / w4 are each measured from today, so "+20 / +72" read like two separate jumps (Jenkins 86% now, 66% a
-  // week ago, 14% two weeks ago). Now: 1wk = the last 7 days (w1), 2wk = the 7 days before that (w2 - w1), 4wk = the two weeks
-  // before that (w4 - w2), so the three add up to the 4-week total. (Replaces CBS_PAST_PCT_NBA_V1 from the same evening, which
-  // showed the past percentages; Jay looked at it and did not like it.)
-  function cbsWeekly(pid, k){
-    function n(x){ return (x === null || x === undefined || x === '' || !isFinite(Number(x))) ? null : Number(x); }
-    var w1 = n(cChg(pid, 'w1')), w2 = n(cChg(pid, 'w2')), w4 = n(cChg(pid, 'w4')), v = null, what = '';
-    if(k === 'w1'){ v = w1; what = 'the last 7 days'; }
-    else if(k === 'w2'){ v = (w1 !== null && w2 !== null) ? (w2 - w1) : null; what = 'the 7 days before that (8 to 14 days ago)'; }
-    else { v = (w2 !== null && w4 !== null) ? (w4 - w2) : null; what = 'the two weeks before that (15 to 28 days ago)'; }
-    var f = fmt(v); if(v !== null) f.tip = 'CBS rostered % change over ' + what + ': ' + f.t;
+  // CBS_WEEK_PCT_NBA_V1 (2026-12-22, Matt's Claude, Session 79; Matt picked it from real-number previews: "Lets do B"): the CBS cells are
+  // the owned % itself, now and 1 / 2 / 3 / 4 weeks ago. Color = that number against the week before it: green up, red down, plain no
+  // change (so this week's move is the color of the Owned cell). Past % = Owned now minus the server's change since that day (w1..w5;
+  // w5 only colors the 4wk cell). Replaces CBS_WEEKLY_CHG_NBA_V1 (11/23), which printed the change.
+  var WK = ['w1','w2','w3','w4','w5'];
+  function cbsPct(pid, i){   // i = weeks ago, 0 = now
+    var now = (typeof _cbsForNum === 'function') ? _cbsForNum(pid) : null; if(now === null || now === undefined) return null;
+    if(i === 0) return Math.round(now);
+    var c = cChg(pid, WK[i - 1]); return (c === null || c === undefined || c === '' || !isFinite(Number(c))) ? null : Math.round(now - Number(c));
+  }
+  function cbsWeek(pid, i){
+    var v = cbsPct(pid, i), b = cbsPct(pid, i + 1); if(v === null) return { t: '—', c: 'ros-na' };
+    var d = (b === null) ? null : v - b, f = { t: v + '%', c: d > 0 ? 'ros-up' : d < 0 ? 'ros-dn' : 'ros-flat' };
+    f.tip = 'CBS rostered ' + (i ? i + (i === 1 ? ' week ago' : ' weeks ago') : 'now') + ': ' + v + '%' + (d === null ? '' : d === 0 ? ' (same as the week before)' : ' (' + (d > 0 ? '+' : '') + d + ' from the week before)');
     return f;
   }
   function loadCbs(){
     if(cbsTried || typeof SERVER_URL === 'undefined') return; cbsTried = true;
     fetch(SERVER_URL + '/cbs/rostered-changes', { cache: 'no-cache' }).then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
       if(!d || !Array.isArray(d.players)) return;
-      var m = {}; d.players.forEach(function(x){ var n = norm(x.name); var o = { w1: x.w1, w2: x.w2, w4: x.w4 }; m[n + '|' + String(x.team || '').toUpperCase()] = o; if(!(n in m)) m[n] = o; });
+      var m = {}; d.players.forEach(function(x){ var n = norm(x.name); var o = { w1: x.w1, w2: x.w2, w3: x.w3, w4: x.w4, w5: x.w5 }; m[n + '|' + String(x.team || '').toUpperCase()] = o; if(!(n in m)) m[n] = o; });
       cbsChg = m; TB.forEach(function(t){ var tb = document.getElementById(t[0]); if(tb) tb.querySelectorAll('tr[data-ros-done]').forEach(function(tr){ tr.removeAttribute('data-ros-done'); }); }); afterDraw();   /* COLS_AFTER_DRAW_NBA_V1 */
     }).catch(function(){});
   }
@@ -15542,16 +15545,12 @@ table.sch-daysort tbody tr td.sch-cell.sch-hit{background:rgba(245,158,11,.10)}
   function rosOn(){ return document.body.classList.contains('view-rostership'); }
   /* ROS_SORT_NBA_V1 (2026-11-29, Matt's Claude, Session 73; Matt: "in rostership view, I need those columns to be sortable and in
      both directions"). Each change header sorts through the table's own sort (Watch List sortBy, NBA Players _npSortBy, Rankings
-     _rankSortBy), so arrows, tiers and drag rules behave like any other column. Field = 'ros_' + d1/d3/d7/d14/d30/w1/w2/w4. */
+     _rankSortBy), so arrows, tiers and drag rules behave like any other column. Field = 'ros_' + d1/d3/d7/d14/d30/w1/w2/w3/w4. */
   var ROSKEY = {}; ROS.forEach(function(r){ ROSKEY['ros_' + r[1]] = r; });
   function rosNum(field, pid){
     var r = ROSKEY[field]; if(!r) return null;
-    function n(x){ return (x === null || x === undefined || x === '' || !isFinite(Number(x))) ? null : Number(x); }
-    if(r[0] === 'y') return n(yChg(pid, r[1]));
-    var w1 = n(cChg(pid, 'w1')), w2 = n(cChg(pid, 'w2')), w4 = n(cChg(pid, 'w4'));   // same week-by-week math as cbsWeekly
-    if(r[1] === 'w1') return w1;
-    if(r[1] === 'w2') return (w1 !== null && w2 !== null) ? (w2 - w1) : null;
-    return (w2 !== null && w4 !== null) ? (w4 - w2) : null;
+    if(r[0] === 'c') return cbsPct(pid, WK.indexOf(r[1]) + 1);   // CBS_WEEK_PCT_NBA_V1: sorts by the % shown
+    var x = yChg(pid, r[1]); return (x === null || x === undefined || x === '' || !isFinite(Number(x))) ? null : Number(x);
   }
   window._rosVal = rosNum;
   function rosSortHead(th, r, tbId){
@@ -15583,7 +15582,7 @@ table.sch-daysort tbody tr td.sch-cell.sch-hit{background:rgba(245,158,11,.10)}
         var yg = null, cg = null;
         Array.prototype.forEach.call(tr.children, function(th){ var x = (th.textContent || '').trim(); if(!yg && /^(Y!|Yahoo!)/.test(x)) yg = th; if(!cg && x === 'CBS') cg = th; });
         var a = document.createElement('th'); a.className = 'own-grp ros-cell ros-grp'; a.colSpan = 7; a.innerHTML = '<span class="y-prefix yahoo-lbl">Yahoo!</span> <span class="ros-sub">Owned &amp; +/–</span>';
-        var b = document.createElement('th'); b.className = 'own-grp ros-cell ros-grp ros-first'; b.colSpan = 4; b.innerHTML = '<span class="cbs-lbl">CBS</span> <span class="ros-sub">Owned &amp; weekly +/–</span>';   // CBS_WEEKLY_CHG_NBA_V1
+        var b = document.createElement('th'); b.className = 'own-grp ros-cell ros-grp ros-first'; b.colSpan = 5; b.innerHTML = '<span class="cbs-lbl">CBS</span> <span class="ros-sub">Owned now &amp; weeks ago</span>';   // CBS_WEEK_PCT_NBA_V1
         if(yg) yg.before(a); else tr.appendChild(a);
         if(cg) cg.before(b); else a.after(b);
         return;
@@ -15593,18 +15592,19 @@ table.sch-daysort tbody tr td.sch-cell.sch-hit{background:rgba(245,158,11,.10)}
       if(!yo || !co) return;
       var at = yo; ROS.slice(0, 5).forEach(function(r, i){ var th = mk('th'); th.textContent = r[2]; rosSortHead(th, r, tbId); at.after(th); at = th; });
       co.classList.add('ros-cbs-first');
-      at = co; ROS.slice(5).forEach(function(r, i){ var th = mk('th'); th.textContent = r[2]; rosSortHead(th, r, tbId); th.title = ({ w1: 'CBS rostered % change over the last 7 days', w2: 'CBS rostered % change over the 7 days before that (8 to 14 days ago)', w4: 'CBS rostered % change over the two weeks before that (15 to 28 days ago)' })[r[1]]; at.after(th); at = th; });
+      at = co; ROS.slice(5).forEach(function(r, i){ var th = mk('th'); th.textContent = r[2]; rosSortHead(th, r, tbId); th.title = 'CBS rostered % ' + (i + 1) + (i ? ' weeks ago' : ' week ago') + '. Green = up from the week before, red = down. Click to sort'; at.after(th); at = th; });
     });
     tb.querySelectorAll('tr[' + attr + ']').forEach(function(tr){
-      if(tr.hasAttribute('data-ros-done') && tr.querySelector('td.ros-cell')) return;
+      var pid = tr.getAttribute(attr), mark = 'c' + cbsPct(pid, 0);   // drawn again when CBS Owned arrives after the changes
+      if(tr.getAttribute('data-ros-done') === mark && tr.querySelector('td.ros-cell')) return;
       tr.querySelectorAll('td.ros-cell').forEach(function(x){ x.remove(); });
-      var pid = tr.getAttribute(attr);
       var yo = tr.querySelector('td.col-ychg') || tr.querySelector('td.col-yowned'), co = tr.querySelector('td.col-cbsowned');
       if(!yo || !co) return;
       var at = yo; ROS.slice(0, 5).forEach(function(r, i){ var f = fmt(yChg(pid, r[1])); var td = mk('td'); td.className += ' ' + f.c; td.textContent = f.t; at.after(td); at = td; });
       co.classList.add('ros-cbs-first');
-      at = co; ROS.slice(5).forEach(function(r, i){ var f = cbsWeekly(pid, r[1]); var td = mk('td'); td.className += ' ' + f.c; td.textContent = f.t; if(f.tip) td.title = f.tip; at.after(td); at = td; });   // CBS_WEEKLY_CHG_NBA_V1
-      tr.setAttribute('data-ros-done', '1');
+      at = co; ROS.slice(5).forEach(function(r, i){ var f = cbsWeek(pid, i + 1); var td = mk('td'); td.className += ' ' + f.c; td.textContent = f.t; if(f.tip) td.title = f.tip; at.after(td); at = td; });   // CBS_WEEK_PCT_NBA_V1
+      var of = cbsWeek(pid, 0); co.classList.remove('ros-own-up', 'ros-own-dn'); if(of.c === 'ros-up') co.classList.add('ros-own-up'); else if(of.c === 'ros-dn') co.classList.add('ros-own-dn');
+      tr.setAttribute('data-ros-done', mark);
     });
     tb.querySelectorAll('tr:not([' + attr + ']) > td[colspan]').forEach(function(td){ if(Number(td.colSpan) < 60) td.colSpan = 99; });
   }
